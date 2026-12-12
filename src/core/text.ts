@@ -105,23 +105,41 @@ export function layoutText(
       continue;
     }
     let current = "";
+    const before = lines.length;
     for (const word of paragraph.split(/(\s+)/)) {
-      const next = current + word;
-      if (!current || measure(next, size, family) <= maxWidth) {
-        current = next;
-        // A single word wider than the line: break it by characters
-        while (measure(current, size, family) > maxWidth && current.length > 1) {
-          let cut = current.length - 1;
-          while (cut > 1 && measure(current.slice(0, cut), size, family) > maxWidth) cut--;
-          lines.push(current.slice(0, cut));
-          current = current.slice(cut);
-        }
-      } else {
-        lines.push(current.trimEnd());
-        current = word.trimStart();
+      if (!word) continue;
+      if (/^\s+$/.test(word)) {
+        // Keep indentation at the start of a paragraph, and spaces between words
+        if (current || lines.length === before) current += word;
+        continue;
       }
+      if (current.trim() && measure(current + word, size, family) > maxWidth) {
+        lines.push(current.trimEnd());
+        current = "";
+      }
+      if (measure(current + word, size, family) <= maxWidth) {
+        current += word;
+        continue;
+      }
+      // A single word wider than the line (current is empty here). Prose: cut it with an
+      // ellipsis, a word is never split across lines. Code: break it by characters, so nothing
+      // is hidden.
+      if (family !== FONT.code) {
+        let cut = word.length - 1;
+        while (cut > 1 && measure(word.slice(0, cut) + "…", size, family) > maxWidth) cut--;
+        lines.push(word.slice(0, cut) + "…");
+        continue;
+      }
+      let rest = word;
+      while (measure(rest, size, family) > maxWidth && rest.length > 1) {
+        let cut = rest.length - 1;
+        while (cut > 1 && measure(rest.slice(0, cut), size, family) > maxWidth) cut--;
+        lines.push(rest.slice(0, cut));
+        rest = rest.slice(cut);
+      }
+      current = rest;
     }
-    lines.push(current.trimEnd());
+    if (current.trim() || lines.length === before) lines.push(current.trimEnd());
   }
   const width = Math.max(0, ...lines.map((l) => measure(l, size, family)));
   const height = lines.length * size * lineHeightOf(family);

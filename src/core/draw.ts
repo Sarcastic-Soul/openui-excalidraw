@@ -124,6 +124,9 @@ export interface TextStyle {
   opacity?: number;
 }
 
+/** The narrowest a stretching item in a row gets before the row wraps. */
+const MIN_COLUMN = 120;
+
 const isNode = (v: unknown): v is ElementNode =>
   !!v && typeof v === "object" && (v as ElementNode).type === "element";
 
@@ -392,19 +395,28 @@ export class Draw {
         fillStyle: "hachure",
         opacity: 80,
       });
+      // One line per issue; the same issue reported twice (the parser can list a name more
+      // than once) is shown and counted once.
+      const lines = [
+        ...new Set(
+          errors.map((e) => {
+            const what = e.code === "unresolved" ? "Missing value" : e.code === "unknown-component" && e.component ? `[Unknown: ${e.component}]` : e.component ? `${e.code}: ${e.component}` : (e.code ?? "error");
+            const where = e.statementId && e.code !== "unresolved" ? ` in ${e.statementId}` : "";
+            // The first sentence; the rest (e.g. the list of available components) is for the model.
+            const message = (e.message ?? "").split(/\n|(?<=[.!?])\s|\s(?=Available)/)[0].trim();
+            const line = `${what}${where}${message ? `: ${message}` : ""}`;
+            return line.length > 160 ? `${line.slice(0, 157)}...` : line;
+          }),
+        ),
+      ];
       let y = box.y + 10;
-      const n = errors.length;
+      const n = lines.length;
       y += this.text("issues.title", box.x + 12, y, box.width - 24, `${n} ${n === 1 ? "issue" : "issues"} in this answer`, {
         size: this.theme.size.small,
         color: tone.stroke,
       }).height + 4;
-      errors.slice(0, 8).forEach((e, i) => {
-        const what = e.code === "unresolved" ? "Missing value" : e.code === "unknown-component" && e.component ? `[Unknown: ${e.component}]` : e.component ? `${e.code}: ${e.component}` : (e.code ?? "error");
-        const where = e.statementId && e.code !== "unresolved" ? ` in ${e.statementId}` : "";
-        // The first sentence; the rest (e.g. the list of available components) is for the model.
-        const message = (e.message ?? "").split(/\n|(?<=[.!?])\s|\s(?=Available)/)[0].trim();
-        const line = `${what}${where}${message ? `: ${message}` : ""}`;
-        y += this.text(`issues.${i}`, box.x + 12, y, box.width - 24, line.length > 160 ? `${line.slice(0, 157)}...` : line, {
+      lines.slice(0, 8).forEach((line, i) => {
+        y += this.text(`issues.${i}`, box.x + 12, y, box.width - 24, line, {
           size: this.theme.size.tiny,
           font: "sans",
           color: this.theme.ink,
@@ -468,14 +480,21 @@ export class Draw {
 
   private row(items: unknown[], box: Box, gap: number, layout: StackLayout, hint: string): Size {
     const natural = items.map((item) => this.naturalWidth(item));
-    const minFlex = layout.minItemWidth ?? (layout.wrap ? 220 : 80);
+    // A row that does not wrap still wraps when its stretching items (cards, text) would get
+    // narrower than MIN_COLUMN: columns that thin can only show text split into pieces.
+    const flexItems = natural.filter((w) => w === undefined).length;
+    const fixedSum = natural.reduce<number>((sum, w) => sum + (w ?? 0), 0);
+    const oneLineFlex = flexItems ? (box.width - fixedSum - gap * (items.length - 1)) / flexItems : Infinity;
+    const tooNarrow = !layout.wrap && items.length > 1 && oneLineFlex < MIN_COLUMN;
+    const wrap = layout.wrap || tooNarrow;
+    const minFlex = layout.minItemWidth ?? (layout.wrap ? 220 : tooNarrow ? MIN_COLUMN : 80);
     // Break into lines (only when wrapping)
     const lines: number[][] = [[]];
     let used = 0;
     items.forEach((_, i) => {
       const w = Math.min(natural[i] ?? minFlex, box.width);
       const line = lines[lines.length - 1];
-      if (layout.wrap && line.length && used + gap + w > box.width) {
+      if (wrap && line.length && used + gap + w > box.width) {
         lines.push([i]);
         used = w;
       } else {
