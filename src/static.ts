@@ -1,8 +1,8 @@
 /** One-shot conversion, no canvas needed: OpenUI Lang text to Excalidraw elements or a file. */
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { finalizeElements } from "./core/scene";
-import { toExcalidrawFile } from "./file";
-import { OpenUIScene, type SceneOptions } from "./scene";
+import { finalizeElements } from "./core/scene.ts";
+import { toExcalidrawFile } from "./file.ts";
+import { OpenUIScene, type SceneOptions } from "./scene.ts";
 
 /**
  * Draws a complete OpenUI Lang program. Waits for queries (with a `toolProvider`) and defaults

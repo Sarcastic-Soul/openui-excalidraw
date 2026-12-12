@@ -1,0 +1,24 @@
+export declare const Table: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const Col: import("../index.js").ComponentDrawer<Record<string, any>>;
+/** EditableTable: click a cell to edit it, then "Save changes" submits like react-ui does. */
+export declare const EditableTable: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const Text: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const BoldText: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const EntityList: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const ListBlock: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const ListItem: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const IconText: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const ImageText: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const ImageTextLarge: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const MetricIndicatorInline: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const MetricIndicatorWithStrikethrough: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const SnippetCardBlock: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const OverviewCardBlock: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const ContextCardBlock: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const CompositeCardBlock: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const VisualCardBlock: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const SnippetCardItem: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const OverviewCardItem: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const ContextCardItem: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const CompositeCardItem: import("../index.js").ComponentDrawer<Record<string, any>>;
+export declare const VisualCardItem: import("../index.js").ComponentDrawer<Record<string, any>>;

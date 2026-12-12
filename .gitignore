@@ -1,5 +1,4 @@
 node_modules/
-dist/
 dist-demo/
 .scratch/
 .tmp/
@@ -9,3 +8,5 @@ playwright-report/
 .env.*
 *.env
 .envrc
+
+!.env.example

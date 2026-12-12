@@ -5,7 +5,7 @@
  * asks for). They are mapped to Heroicons outline icons, whose SVG paths are stroked center
  * lines: each subpath is flattened to points and becomes one Excalidraw line element.
  */
-import { HEROICONS } from "./heroicons";
+import { HEROICONS } from "./heroicons.ts";
 
 /** Lucide names (and other common words) that differ from the Heroicons name. */
 const ALIASES: Record<string, string> = {

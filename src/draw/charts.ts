@@ -3,8 +3,8 @@
  * line elements, pie slices are closed lines. Everything stays editable on the canvas.
  */
 import type { ElementNode } from "@openuidev/lang-core";
-import { drawer, itemsOf, type Draw } from "../core/draw";
-import type { Tone } from "../core/theme";
+import { drawer, itemsOf, type Draw } from "../core/draw.ts";
+import type { Tone } from "../core/theme.ts";
 
 type Node = ElementNode;
 type Pt = [number, number];

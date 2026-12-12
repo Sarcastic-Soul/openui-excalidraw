@@ -3,14 +3,14 @@
  * schemas, same system prompt) with Excalidraw drawers as its components.
  */
 import { createLibrary, defineComponent, type Library } from "@openuidev/lang-core";
-import type { ComponentDrawer } from "../core/draw";
-import * as charts from "../draw/charts";
-import * as content from "../draw/content";
-import * as data from "../draw/data";
-import * as forms from "../draw/forms";
-import * as layout from "../draw/layout";
-import { standardComponentSchemas } from "./standard-schemas";
-import { standardComponentGroups, standardPromptOptions, standardRoot } from "./standard-prompt";
+import type { ComponentDrawer } from "../core/draw.ts";
+import * as charts from "../draw/charts.ts";
+import * as content from "../draw/content.ts";
+import * as data from "../draw/data.ts";
+import * as forms from "../draw/forms.ts";
+import * as layout from "../draw/layout.ts";
+import { standardComponentSchemas } from "./standard-schemas.ts";
+import { standardComponentGroups, standardPromptOptions, standardRoot } from "./standard-prompt.ts";
 
 /** Every drawer by component name. */
 export const standardDrawers: Record<string, ComponentDrawer> = Object.fromEntries(

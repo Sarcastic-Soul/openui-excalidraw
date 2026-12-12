@@ -4,9 +4,9 @@
  * applyDefault, validation through lang-core's rules, actions through triggerAction.
  */
 import type { ElementNode } from "@openuidev/lang-core";
-import { drawer, itemsOf, type Draw } from "../core/draw";
-import type { DraftElement } from "../core/scene";
-import { toneOf } from "../core/theme";
+import { drawer, itemsOf, type Draw } from "../core/draw.ts";
+import type { DraftElement } from "../core/scene.ts";
+import { toneOf } from "../core/theme.ts";
 
 type Node = ElementNode;
 const isNode = (v: unknown): v is Node => !!v && typeof v === "object" && (v as Node).type === "element";

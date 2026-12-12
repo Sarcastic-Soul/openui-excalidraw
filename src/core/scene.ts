@@ -8,7 +8,7 @@
  * which is what Excalidraw expects for an in-place update.
  */
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { lineHeightOf } from "./text";
+import { lineHeightOf } from "./text.ts";
 
 /** A mutable element while the scene is being built; frozen into an ExcalidrawElement after. */
 export type DraftElement = Record<string, any> & {

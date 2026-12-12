@@ -1,6 +1,6 @@
 /** Content components: text, markdown, callouts, images, code, tags, icons. */
-import { drawer, itemsOf, type Draw } from "../core/draw";
-import { toneOf } from "../core/theme";
+import { drawer, itemsOf, type Draw } from "../core/draw.ts";
+import { toneOf } from "../core/theme.ts";
 
 const TEXT_SIZES = {
   small: { size: 14 },
