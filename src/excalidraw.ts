@@ -165,7 +165,7 @@ export function renderOpenUIToExcalidraw(
       ? (viewH - frame.height) / 2 - frame.y
       : streaming
         ? viewH - (frame.y + frame.height) - margin / zoom
-        : -frame.y + (margin + 40) / zoom;
+        : -frame.y + 110 / zoom;
     api.updateScene({ appState: { zoom: { value: zoom as never }, scrollX, scrollY } });
   }
 
@@ -331,8 +331,13 @@ export function renderOpenUIToExcalidraw(
   }
 
   scene.onDraw = sync;
-  // Re-measure once the Excalidraw fonts are in.
+  // Re-measure once the Excalidraw fonts are in (and whenever another font face arrives).
   loadFonts().then(() => !disposed && scene.result && scene.schedule());
+  if (typeof document !== "undefined" && document.fonts?.addEventListener) {
+    const remeasure = () => !disposed && scene.result && scene.schedule();
+    document.fonts.addEventListener("loadingdone", remeasure);
+    cleanups.push(() => document.fonts.removeEventListener("loadingdone", remeasure));
+  }
 
   return {
     update: (text, isStreaming) => {

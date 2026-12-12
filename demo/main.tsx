@@ -33,6 +33,8 @@ const PROGRAM_LABELS: Record<string, string> = {
   "signup-form": "Signup form (every field, validation)",
   "trip-planner": "Trip planner (content, steps, pie)",
   counter: "Counter (state in 6 lines)",
+  "live-crm": "CRM (a recorded live answer)",
+  gallery: "Gallery (charts, data, choices)",
 };
 
 const params = new URLSearchParams(location.search);

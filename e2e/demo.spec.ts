@@ -151,3 +151,34 @@ test("export: the drawing downloads as a .excalidraw file", async ({ page }) => 
   expect(json.type).toBe("excalidraw");
   expect(json.elements.length).toBeGreaterThan(50);
 });
+
+test("recorded live answer: the model's stage filter drives @Filter and @Each", async ({ page }) => {
+  await play(page, "live-crm");
+  expect(await texts(page)).toContain("Starter API Integration");
+  await clickDrawn(page, { text: "All Stages", component: "Select" });
+  await clickDrawn(page, { text: "Closed Won", component: "Select" });
+  expect(await state(page, "$stage")).toBe("Closed Won");
+  const now = await texts(page);
+  expect(now).toContain("Annual Cloud Expansion");
+  expect(now).not.toContain("Starter API Integration");
+  await page.screenshot({ path: `${SHOTS}/live-crm-filtered.png` });
+});
+
+test("gallery: charts, an editable table and option cards", async ({ page }) => {
+  await play(page, "gallery");
+  await page.screenshot({ path: `${SHOTS}/gallery-charts.png` });
+  await clickDrawn(page, { text: "Data" });
+  expect(await texts(page)).toContain("Catering");
+  // Edit a number cell: an input opens over it
+  await clickDrawn(page, { text: "800" });
+  await page.locator(".openui-excalidraw-editor").fill("950");
+  await page.keyboard.press("Enter");
+  expect(await texts(page)).toContain("950");
+  expect((await texts(page)).some((t) => t.startsWith("Save changes"))).toBe(true);
+  await page.screenshot({ path: `${SHOTS}/gallery-data.png` });
+  await clickDrawn(page, { text: "Choices" });
+  await clickDrawn(page, { text: "Company" });
+  const plan = await page.evaluate(() => window.__oui!.renderer!.scene.view!.getFieldValue(undefined, "plan"));
+  expect(JSON.stringify(plan)).toContain("org");
+  await page.screenshot({ path: `${SHOTS}/gallery-choices.png` });
+});

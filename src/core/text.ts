@@ -54,14 +54,21 @@ export function createLineMeasurer(): LineMeasurer {
   const ctx = canvas.getContext("2d");
   if (!ctx) return estimateLineWidth;
   const cache = new Map<string, number>();
+  // Widths taken with a fallback font are wrong; forget them once the real fonts arrive.
+  document.fonts?.addEventListener?.("loadingdone", () => cache.clear());
   return (line, size, family) => {
     const key = `${family}|${size}|${line}`;
     let width = cache.get(key);
     if (width === undefined) {
-      ctx.font = cssFont(size, family);
+      const font = cssFont(size, family);
+      ctx.font = font;
       width = ctx.measureText(line).width;
-      if (cache.size > 5000) cache.clear();
-      cache.set(key, width);
+      const ready = !document.fonts || document.fonts.check(font, line || "a");
+      if (!ready) void document.fonts.load(font, line || "a").catch(() => []);
+      else {
+        if (cache.size > 5000) cache.clear();
+        cache.set(key, width);
+      }
     }
     return width;
   };

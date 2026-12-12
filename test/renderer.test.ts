@@ -166,6 +166,7 @@ describe("icons", () => {
   it("maps model icon names onto Heroicons and flattens SVG paths", () => {
     expect(resolveIcon("calendar")).toBe("calendar");
     expect(resolveIcon("trash-2")).toBe("trash");
+    expect(resolveIcon("circle-dollar-sign")).toBe("currency-dollar");
     expect(resolveIcon("not-an-icon-name-at-all")).toBeNull();
     const lines = flattenPath("M0 0 L10 0 C10 5 5 10 0 10 Z", 4);
     expect(lines).toHaveLength(1);

@@ -1,0 +1,35 @@
+// prompt: A small CRM view: three KPI cards, a deals table and a stage filter
+root = Stack([header, kpiCards, dealsCard], "column", "l")
+header = InlineHeader("Sales Pipeline", "Active CRM deals and stage overview")
+kpiCards = OverviewCardBlock([kpi1, kpi2, kpi3], "grid", true)
+kpi1 = OverviewCardItem("pipeline-value", kpi1Top, kpi1Bottom)
+kpi1Top = IconText(kpi1Icon, "info", "m", "Total Pipeline", "All active stages", false, "horizontal")
+kpi1Icon = Icon("circle-dollar-sign", "finance")
+kpi1Bottom = MetricIndicatorInline("$482,000", "vs last month", { direction: "up", value: 12.4 })
+kpi2 = OverviewCardItem("open-deals", kpi2Top, kpi2Bottom)
+kpi2Top = IconText(kpi2Icon, "neutral", "m", "Active Deals", "Across 5 stages", false, "horizontal")
+kpi2Icon = Icon("briefcase", "business")
+kpi2Bottom = MetricIndicatorInline("8 deals", "3 closing this month", { direction: "up", value: 14.2 })
+kpi3 = OverviewCardItem("win-rate", kpi3Top, kpi3Bottom)
+kpi3Top = IconText(kpi3Icon, "success", "m", "Win Rate", "Trailing 90 days", false, "horizontal")
+kpi3Icon = Icon("trending-up", "analytics")
+kpi3Bottom = MetricIndicatorInline("34.5%", "Avg cycle 28 days", { direction: "up", value: 4.1 })
+dealsCard = Card([filterRow, tableSection], "card", "column", "m")
+filterRow = Stack([dealsHeader, stageFilter], "row", "m", "center", "between", true)
+dealsHeader = InlineHeader("Deals", "Filter opportunities by pipeline stage")
+stageFilter = Select("stage", stageOptions, "All Stages", null, $stage, "medium")
+stageOptions = [SelectItem("all", "All Stages"), SelectItem("Prospecting", "Prospecting"), SelectItem("Qualified", "Qualified"), SelectItem("Proposal", "Proposal"), SelectItem("Negotiation", "Negotiation"), SelectItem("Closed Won", "Closed Won")]
+filteredDeals = $stage == null || $stage == "" || $stage == "all" ? deals : @Filter(deals, "stage", "==", $stage)
+tableSection = @Count(filteredDeals) > 0 ? dealsTable : emptyState
+dealsTable = Table([Col("Deal", filteredDeals.name), Col("Account", filteredDeals.account), Col("Stage", stageTags), Col("Value ($)", filteredDeals.amount, "number"), Col("Close Date", filteredDeals.closeDate), Col("Owner", filteredDeals.owner)])
+stageTags = @Each(filteredDeals, "d", Tag(d.stage, null, "sm", d.stage == "Closed Won" ? "success" : d.stage == "Negotiation" ? "warning" : d.stage == "Proposal" ? "info" : "neutral"))
+emptyState = Callout("neutral", "No deals found", "No deals match the selected stage filter.")
+deals = [deal1, deal2, deal3, deal4, deal5, deal6, deal7, deal8]
+deal1 = { name: "Enterprise Platform License", account: "Northstar Logistics", stage: "Negotiation", amount: 125000, closeDate: "2025-05-18", owner: "Maya Lin" }
+deal2 = { name: "Annual Cloud Expansion", account: "Vanguard Health", stage: "Closed Won", amount: 94000, closeDate: "2025-04-29", owner: "Jordan Patel" }
+deal3 = { name: "Analytics Suite Rollout", account: "Crestline Retail", stage: "Proposal", amount: 72000, closeDate: "2025-05-24", owner: "Elena Rostova" }
+deal4 = { name: "Multi-Region SSO Upgrade", account: "Apex Manufacturing", stage: "Qualified", amount: 48000, closeDate: "2025-06-10", owner: "Marcus Vance" }
+deal5 = { name: "Global Data Sync", account: "Helios Energy", stage: "Negotiation", amount: 64000, closeDate: "2025-05-21", owner: "Maya Lin" }
+deal6 = { name: "Team Workspace Seats", account: "Brightpath Edu", stage: "Prospecting", amount: 21000, closeDate: "2025-06-28", owner: "Jordan Patel" }
+deal7 = { name: "Compliance Audit Module", account: "Sterling FinTech", stage: "Proposal", amount: 39000, closeDate: "2025-06-04", owner: "Elena Rostova" }
+deal8 = { name: "Starter API Integration", account: "Harbor Freight Co", stage: "Qualified", amount: 19000, closeDate: "2025-06-15", owner: "Marcus Vance" }

@@ -348,6 +348,12 @@ export function resolveIcon(name: unknown, category?: unknown): string | null {
   // "circle-x" -> "x-circle" style flips
   const parts = raw.split("-");
   if (parts.length === 2 && HEROICONS[`${parts[1]}-${parts[0]}`]) return `${parts[1]}-${parts[0]}`;
+  // "circle-dollar-sign", "square-check": the frame shape is decoration
+  const bare = raw.replace(/^(circle|square)-|-(circle|square)$/g, "");
+  if (bare !== raw) {
+    const inner = HEROICONS[bare] ? bare : ALIASES[bare];
+    if (inner) return inner;
+  }
   const cat = String(category ?? "").toLowerCase();
   if (CATEGORY[cat]) return CATEGORY[cat];
   for (const part of parts) if (ALIASES[part] || HEROICONS[part]) return ALIASES[part] ?? part;

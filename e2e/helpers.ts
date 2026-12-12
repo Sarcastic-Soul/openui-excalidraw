@@ -33,7 +33,7 @@ export async function texts(page: Page): Promise<string[]> {
   return page.evaluate(() =>
     window.__oui!.api!.getSceneElements()
       .filter((el: any) => el.type === "text" && el.customData?.openui)
-      .map((el: any) => el.text),
+      .map((el: any) => String(el.text).replace(/\s+/g, " ")),
   );
 }
 

@@ -91,24 +91,25 @@ function valueAxes(
   const ticks: number[] = [];
   for (let v = scale.min; v <= scale.max + scale.step / 2; v += scale.step) ticks.push(Math.round(v * 1e6) / 1e6);
   const labelWidth = Math.max(...ticks.map((t) => d.measure(formatNumber(t), { size }).width));
+  // The y-axis title sits above the axis, read left to right.
   const yTitle = yLabel ? 20 : 0;
-  const left = box.x + yTitle + labelWidth + 8;
+  const left = box.x + labelWidth + 8;
   const bottom = 24 + (xLabel ? 20 : 0);
   const plot: Plot = {
     left,
-    top: box.y + 6,
+    top: box.y + 6 + yTitle,
     width: box.x + box.width - left,
-    height: height - bottom - 6,
+    height: height - bottom - 6 - yTitle,
     y: (v) => plot.top + plot.height - ((v - scale.min) / (scale.max - scale.min)) * plot.height,
   };
   ticks.forEach((t, i) => {
     const ty = plot.y(t);
-    d.text(`yt${i}`, box.x + yTitle, ty - 8, labelWidth, formatNumber(t), { size, color: d.theme.muted, align: "right" });
+    d.text(`yt${i}`, box.x, ty - 8, labelWidth, formatNumber(t), { size, color: d.theme.muted, align: "right" });
     if (t !== scale.min) d.line(`grid${i}`, left, ty, [[0, 0], [plot.width, 0]], { strokeColor: d.theme.faint, strokeStyle: "dashed", roughness: 0 });
   });
   d.line("axis", left, plot.top, [[0, 0], [0, plot.height], [plot.width, plot.height]], { strokeColor: d.theme.rule });
   if (xLabel) d.text("xl", left, box.y + height - 18, plot.width, xLabel, { size, color: d.theme.muted, align: "center" });
-  if (yLabel) d.text("yl", box.x, plot.top, 18, String(yLabel).slice(0, 14).split("").join("\n"), { size: 10, color: d.theme.muted });
+  if (yLabel) d.text("yl", box.x, box.y, box.width, yLabel, { size, color: d.theme.muted, oneLine: true });
   return plot;
 }
 

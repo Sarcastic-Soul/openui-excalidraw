@@ -2,7 +2,7 @@ import { cpSync, createReadStream, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
-import { gatewayMiddleware } from "./demo/server/gateway";
+import { gatewayMiddleware } from "./demo/server/gateway.ts";
 
 const root = import.meta.dirname;
 
@@ -12,7 +12,7 @@ function liveMode(): Plugin {
     name: "openui-live-mode",
     configureServer(server) {
       const prompt = async () => {
-        const mod = await server.ssrLoadModule("/src/library/standard.ts");
+        const mod = await server.ssrLoadModule(resolve(root, "src/library/standard.ts"));
         return mod.openuiExcalidrawLibrary.prompt(mod.standardPromptOptions) as string;
       };
       server.middlewares.use(gatewayMiddleware(root, prompt));
@@ -42,7 +42,7 @@ function excalidrawAssets(): Plugin {
 export default defineConfig({
   root: "demo",
   plugins: [react(), liveMode(), excalidrawAssets()],
-  server: { port: 5303, strictPort: true },
+  server: { port: 5303, strictPort: true, watch: { ignored: ["**/demo/recorded/**"] } },
   preview: { port: 5303 },
   define: { "process.env.IS_PREACT": JSON.stringify("false") },
   build: { outDir: "../dist-demo", emptyOutDir: true, chunkSizeWarningLimit: 4000 },

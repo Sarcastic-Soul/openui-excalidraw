@@ -468,6 +468,16 @@ export class Draw {
             return 0;
         }
       });
+      // Stretch: a child framed by one box (a Card) grows to the height of the row.
+      if (layout.align === "stretch")
+        for (const p of placed) {
+          if (p.size.height >= lineHeight) continue;
+          const first = this.painter.builder.elements[p.mark.elements];
+          if (first && first.type === "rectangle" && first.y === y && Math.abs(first.height - p.size.height) < 1) {
+            first.height = lineHeight;
+            p.size = { ...p.size, height: lineHeight };
+          }
+        }
       placed.forEach((p, k) => {
         const dy =
           layout.align === "center" ? (lineHeight - p.size.height) / 2 : layout.align === "end" ? lineHeight - p.size.height : 0;

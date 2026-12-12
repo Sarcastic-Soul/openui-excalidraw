@@ -18,17 +18,20 @@ interface Column {
 /** Column widths: each column's natural width, scaled down to fit. */
 function columnWidths(d: Draw, cols: Column[], width: number) {
   const size = d.theme.size.small;
+  const style = { size, font: "sans" as const, oneLine: true };
+  const cells = (c: Column) => c.cells.slice(0, 50).filter((cell) => !isNode(cell)).map(str);
   const natural = cols.map((c) =>
-    Math.min(
-      320,
-      Math.max(
-        d.measure(c.label, { size, font: "sans" }).width,
-        ...c.cells.slice(0, 50).map((cell) => (isNode(cell) ? 100 : d.measure(str(cell), { size, font: "sans", oneLine: true }).width)),
-      ) + 24,
-    ),
+    Math.min(320, Math.max(d.measure(c.label, style).width, ...cells(c).map((t) => d.measure(t, style).width), ...(c.cells.some(isNode) ? [100] : [])) + 24),
   );
+  // A column never gets narrower than its longest word, so words are not cut in two.
+  const longestWord = (texts: string[]) => Math.max(0, ...texts.flatMap((t) => t.split(/\s+/)).map((w) => d.measure(w, style).width));
+  const least = cols.map((c, i) => Math.min(natural[i], Math.min(160, longestWord([c.label, ...cells(c)])) + 24));
   const total = natural.reduce((a, b) => a + b, 0);
-  return natural.map((w) => (total > width ? (w / total) * width : w + (width - total) / natural.length));
+  if (total <= width) return natural.map((w) => w + (width - total) / natural.length);
+  const floor = least.reduce((a, b) => a + b, 0);
+  if (floor >= width) return least.map((w) => (w / floor) * width);
+  const slack = total - floor;
+  return natural.map((w, i) => least[i] + ((w - least[i]) / (slack || 1)) * (width - floor));
 }
 
 /** Draws a grid table. `cellPress` makes cells interactive (EditableTable). */
@@ -316,10 +319,18 @@ function trend(d: Draw, t: unknown, x: number, y: number) {
 
 export const MetricIndicatorInline = drawer({
   draw: (p, d, box) => {
-    const v = d.text("v", box.x, box.y, box.width - 100, p.value, { size: 24 });
-    trend(d, p.trend, box.x + v.width + 10, box.y + 6);
-    const s = d.text("s", box.x, box.y + v.height + 2, box.width, p.subtext, { size: 13, color: d.theme.muted });
-    return { width: box.width, height: v.height + (s.height ? s.height + 2 : 0) };
+    // The trend sits beside the value when both fit, else under it (a value is never split).
+    const hasTrend = (p.trend as { value?: unknown } | undefined)?.value != null;
+    const beside = !hasTrend || d.measure(p.value, { size: 24, oneLine: true }).width + 100 <= box.width;
+    const v = d.text("v", box.x, box.y, beside && hasTrend ? box.width - 100 : box.width, p.value, { size: 24 });
+    let y = box.y + v.height;
+    if (beside) trend(d, p.trend, box.x + v.width + 10, box.y + 6);
+    else {
+      trend(d, p.trend, box.x, y);
+      y += 22;
+    }
+    const s = d.text("s", box.x, y + 2, box.width, p.subtext, { size: 13, color: d.theme.muted });
+    return { width: box.width, height: y - box.y + (s.height ? s.height + 2 : 0) };
   },
 });
 
