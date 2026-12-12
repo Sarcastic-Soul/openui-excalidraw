@@ -265,3 +265,31 @@ test("copies of the drawn UI are the user's: they survive redraws", async ({ pag
   expect(await state(page, "$count")).toBe(2);
   expect(await count()).toBe(withCopy);
 });
+
+test("resizing the frame lays the UI out again at the new width", async ({ page }) => {
+  await play(page, "support-desk");
+  const layout = () =>
+    page.evaluate(() => {
+      const els = window.__oui!.renderer!.getElements();
+      const frame = els.find((e) => e.id.endsWith(":frame"))!;
+      const right = Math.max(...els.filter((e) => e !== frame).map((e) => e.x + e.width));
+      return { frameX: frame.x, frameWidth: frame.width, right, kpiYs: [...new Set(els.filter((e: any) => e.customData.openui.statementId?.startsWith("kpi") && e.type === "rectangle").map((e) => Math.round(e.y)))] };
+    });
+  const before = await layout();
+  expect(before.frameWidth).toBe(760);
+  // The user drags the frame's right edge in (Excalidraw calls onChange)
+  await page.evaluate(() => {
+    const api = window.__oui!.api!;
+    api.updateScene({
+      elements: api.getSceneElementsIncludingDeleted().map((e) => (e.id.endsWith(":frame") ? { ...e, width: 400, version: e.version + 1 } : e)),
+    });
+  });
+  await page.waitForTimeout(500);
+  const after = await layout();
+  expect(after.frameWidth).toBe(400);
+  expect(after.right).toBeLessThanOrEqual(after.frameX + 400);
+  // The three KPI cards no longer fit on one line
+  expect(after.kpiYs.length).toBeGreaterThan(before.kpiYs.length);
+  await fit(page);
+  await page.screenshot({ path: `${SHOTS}/resized.png` });
+});

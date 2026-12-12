@@ -18,6 +18,7 @@ const tick = async () => {
 
 function fakeExcalidraw() {
   let elements: ExcalidrawElement[] = [];
+  const listeners: ((els: readonly ExcalidrawElement[]) => void)[] = [];
   const appState = {
     width: 1200,
     height: 800,
@@ -35,7 +36,10 @@ function fakeExcalidraw() {
     getAppState: () => appState,
     getFiles: () => ({}),
     addFiles: () => {},
-    onChange: () => () => {},
+    onChange: (fn: (els: readonly ExcalidrawElement[]) => void) => {
+      listeners.push(fn);
+      return () => listeners.splice(listeners.indexOf(fn), 1);
+    },
     onScrollChange: () => () => {},
     scrollToContent: () => {},
     setCursor: () => {},
@@ -45,7 +49,16 @@ function fakeExcalidraw() {
       if (u.appState) Object.assign(appState, u.appState);
     },
   };
-  return { api: api as unknown as ExcalidrawImperativeAPI, all: () => elements, set: (next: ExcalidrawElement[]) => (elements = next) };
+  return {
+    api: api as unknown as ExcalidrawImperativeAPI,
+    all: () => elements,
+    set: (next: ExcalidrawElement[]) => (elements = next),
+    /** A change made by the user: Excalidraw calls onChange. */
+    userEdit: (next: ExcalidrawElement[]) => {
+      elements = next;
+      for (const fn of [...listeners]) fn(elements);
+    },
+  };
 }
 
 describe("renderOpenUIToExcalidraw", () => {
@@ -114,12 +127,51 @@ describe("renderOpenUIToExcalidraw", () => {
     expect(texts.some((t) => t.includes("weekTotal is used but never defined"))).toBe(true);
     expect(texts).toContain("Mon");
   });
+
+  it("lists each issue once", async () => {
+    const canvas = fakeExcalidraw();
+    const ui = renderOpenUIToExcalidraw(canvas.api, { measure: estimateLineWidth, follow: false });
+    // The unclosed paren swallows the next line, and lang-core reports y as unresolved twice
+    ui.update('root = Stack([x, y])\nx = TextContent("fine"\ny = TextContent("also")', false);
+    await tick();
+    const texts = canvas.all().filter((e) => e.type === "text").map((e) => (e as unknown as { text: string }).text);
+    expect(texts.filter((t) => t.includes("y is used but never defined"))).toHaveLength(1);
+    expect(texts).toContain("2 issues in this answer");
+  });
+
+  it("lays the UI out again when the user resizes the frame", async () => {
+    const canvas = fakeExcalidraw();
+    const ui = renderOpenUIToExcalidraw(canvas.api, { measure: estimateLineWidth, follow: false, width: 760 });
+    ui.update(program("counter"), false);
+    await tick();
+    const frameOf = () => canvas.all().find((e) => e.id.endsWith(":frame"))!;
+    const widest = () => Math.max(...ui.getElements().filter((e) => !e.id.endsWith(":frame")).map((e) => e.x + e.width));
+    expect(frameOf().width).toBe(760);
+    expect(widest()).toBeGreaterThan(500);
+    // Drag the frame's right edge in to 380 px wide
+    canvas.userEdit(canvas.all().map((e) => (e.id.endsWith(":frame") ? { ...e, width: 380, version: e.version + 1 } : e)));
+    await tick();
+    expect(frameOf().width).toBe(380);
+    expect(ui.scene.width).toBe(380);
+    // Everything now fits inside the narrower frame
+    expect(widest()).toBeLessThanOrEqual(frameOf().x + 380);
+    // And back out: it grows again
+    canvas.userEdit(canvas.all().map((e) => (e.id.endsWith(":frame") ? { ...e, width: 900, version: e.version + 1 } : e)));
+    await tick();
+    expect(frameOf().width).toBe(900);
+    expect(widest()).toBeGreaterThan(600);
+  });
 });
 
 describe("completeStatements", () => {
   it("holds back the statement still being written", () => {
     expect(completeStatements("a = 1\nb = Card([")).toBe("a = 1\n");
-    expect(completeStatements("a = 1\n")).toBe("");
+    expect(completeStatements("a = 1\nb = Card([x,\n")).toBe("a = 1\n");
+    expect(completeStatements('a = 1\nb = Text("x\n')).toBe("a = 1\n");
+    // A last statement whose line has ended with everything closed is shown at once
+    expect(completeStatements("a = 1\n")).toBe("a = 1\n");
+    expect(completeStatements('a = 1\nb = Card([Text("x)")])\n')).toBe('a = 1\nb = Card([Text("x)")])\n');
+    expect(completeStatements("a = 1")).toBe("");
     expect(completeStatements("Sure:\n```openui\na = 1\nb = 2\n```\nDone")).toBe("a = 1\nb = 2\n");
   });
 });
