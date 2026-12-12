@@ -212,6 +212,7 @@ test("an answer with mistakes: the problems are drawn on the canvas", async ({ p
   await play(page, "broken-answer");
   const now = await texts(page);
   expect(now.some((t) => t.includes("[Unknown: Sparkline]"))).toBe(true);
+  expect(now.some((t) => t.includes("weekTotal is used but never defined"))).toBe(true);
   expect(now).toContain("Mon");
   await expect(page.getByTestId("issues")).toContainText("unknown-component");
   await fit(page);

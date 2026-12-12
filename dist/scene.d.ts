@@ -74,6 +74,7 @@ export declare class OpenUIScene {
     /** The last complete program: what an edit is merged into. */
     private base;
     private errors;
+    private unresolved;
     private flushing;
     private streaming;
     private mounted;

@@ -111,6 +111,7 @@ describe("renderOpenUIToExcalidraw", () => {
     expect(errors).toContain("unknown-component");
     const texts = canvas.all().filter((e) => e.type === "text").map((e) => (e as unknown as { text: string }).text);
     expect(texts.some((t) => t.includes("[Unknown: Sparkline]"))).toBe(true);
+    expect(texts.some((t) => t.includes("weekTotal is used but never defined"))).toBe(true);
     expect(texts).toContain("Mon");
   });
 });

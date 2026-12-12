@@ -91,6 +91,7 @@ export class OpenUIScene {
   /** The last complete program: what an edit is merged into. */
   private base: string | null = null;
   private errors: OpenUIError[] = [];
+  private unresolved: string[] = [];
   private flushing = false;
   private streaming = false;
   private mounted = false;
@@ -123,7 +124,10 @@ export class OpenUIScene {
           this.options.onError?.(errors);
           if (changed && !this.flushing) this.schedule();
         },
-        onParseResult: this.options.onParseResult,
+        onParseResult: (result: ParseResult | null) => {
+          this.unresolved = result?.meta?.unresolved ?? [];
+          this.options.onParseResult?.(result);
+        },
       }),
     });
     this.stop = this.runtime.subscribe(() => this.schedule());
@@ -234,9 +238,13 @@ export class OpenUIScene {
       width: this.width - pad * 2,
     });
     let height = size.height;
-    if (this.options.showIssues !== false && !view.isStreaming && this.errors.length) {
+    const issues = [
+      ...this.errors,
+      ...this.unresolved.map((name) => ({ code: "unresolved", statementId: name, message: `${name} is used but never defined.` })),
+    ];
+    if (this.options.showIssues !== false && !view.isStreaming && issues.length) {
       const top = this.origin.y + pad + height + (height ? 16 : 0);
-      height = top - this.origin.y - pad + root.issues(this.errors, { x: this.origin.x + pad, y: top, width: this.width - pad * 2 }).height;
+      height = top - this.origin.y - pad + root.issues(issues, { x: this.origin.x + pad, y: top, width: this.width - pad * 2 }).height;
     }
     const elements: DraftElement[] = [];
     if (frameId && (height || builder.overlay.length)) {

@@ -399,8 +399,8 @@ export class Draw {
         color: tone.stroke,
       }).height + 4;
       errors.slice(0, 8).forEach((e, i) => {
-        const what = e.code === "unknown-component" && e.component ? `[Unknown: ${e.component}]` : e.component ? `${e.code}: ${e.component}` : (e.code ?? "error");
-        const where = e.statementId ? ` in ${e.statementId}` : "";
+        const what = e.code === "unresolved" ? "Missing value" : e.code === "unknown-component" && e.component ? `[Unknown: ${e.component}]` : e.component ? `${e.code}: ${e.component}` : (e.code ?? "error");
+        const where = e.statementId && e.code !== "unresolved" ? ` in ${e.statementId}` : "";
         // The first sentence; the rest (e.g. the list of available components) is for the model.
         const message = (e.message ?? "").split(/\n|(?<=[.!?])\s|\s(?=Available)/)[0].trim();
         const line = `${what}${where}${message ? `: ${message}` : ""}`;
