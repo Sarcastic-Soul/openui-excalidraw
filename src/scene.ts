@@ -6,7 +6,7 @@
  * or query change, and a fresh draw of the evaluated tree each time. State, $bindings, forms,
  * actions, @functions, Query / Mutation and streaming all come from the runtime.
  */
-import type { ActionEvent, Library, OpenUIError, ParseResult } from "@openuidev/lang-core";
+import { mergeStatements, type ActionEvent, type Library, type OpenUIError, type ParseResult } from "@openuidev/lang-core";
 import {
   createRendererRuntime,
   type RendererRuntime,
@@ -14,11 +14,11 @@ import {
   type RendererView,
   type ToolProviderInput,
 } from "@openuidev/lang-core/runtime";
-import { Draw, type ComponentDrawer, type FileRequest, type Hit, type ImageStatus, type Painter } from "./core/draw";
-import { SceneBuilder, type DraftElement } from "./core/scene";
-import { createLineMeasurer, type LineMeasurer } from "./core/text";
-import { defaultTheme, type Theme } from "./core/theme";
-import { openuiExcalidrawLibrary } from "./library/standard";
+import { Draw, type ComponentDrawer, type FileRequest, type Hit, type ImageStatus, type Painter } from "./core/draw.ts";
+import { SceneBuilder, type DraftElement } from "./core/scene.ts";
+import { createLineMeasurer, type LineMeasurer } from "./core/text.ts";
+import { defaultTheme, type Theme } from "./core/theme.ts";
+import { openuiExcalidrawLibrary } from "./library/standard.ts";
 
 export interface SceneOptions {
   /** Component library whose components are drawers. Default: the standard OpenUI library. */
@@ -42,6 +42,27 @@ export interface SceneOptions {
   measure?: LineMeasurer;
   /** Whether an image src is ready as an Excalidraw file (default: never, draws placeholders). */
   imageStatus?: (src: string) => ImageStatus;
+  /**
+   * Draw a note under the UI that lists the answer's errors (unknown components, render errors,
+   * bad references) once streaming ends. Default true. They also go to `onError`.
+   */
+  showIssues?: boolean;
+}
+
+/**
+ * The part of a streaming edit that is safe to merge: whole statements only. The statement
+ * still being written is held back until the next one starts or the stream ends.
+ */
+export function completeStatements(patch: string): string {
+  let text = patch;
+  const fence = /```[a-z-]*\n/i.exec(text);
+  if (fence) {
+    text = text.slice(fence.index + fence[0].length);
+    const close = text.indexOf("```");
+    if (close >= 0) return text.slice(0, close);
+  }
+  const starts = [...text.matchAll(/^\$?[A-Za-z_]\w*\s*=(?!=)/gm)].map((m) => m.index ?? 0);
+  return starts.length ? text.slice(0, starts[starts.length - 1]) : "";
 }
 
 export interface DrawResult {
@@ -67,6 +88,10 @@ export class OpenUIScene {
   beforeDraw: (() => void) | null = null;
 
   private response: string | null = null;
+  /** The last complete program: what an edit is merged into. */
+  private base: string | null = null;
+  private errors: OpenUIError[] = [];
+  private flushing = false;
   private streaming = false;
   private mounted = false;
   private disposed = false;
@@ -92,7 +117,12 @@ export class OpenUIScene {
       callbacks: () => ({
         onAction: this.options.onAction,
         onStateUpdate: this.options.onStateUpdate,
-        onError: this.options.onError,
+        onError: (errors: OpenUIError[]) => {
+          const changed = JSON.stringify(errors) !== JSON.stringify(this.errors);
+          this.errors = errors;
+          this.options.onError?.(errors);
+          if (changed && !this.flushing) this.schedule();
+        },
         onParseResult: this.options.onParseResult,
       }),
     });
@@ -103,7 +133,30 @@ export class OpenUIScene {
   update(text: string | null, isStreaming: boolean): DrawResult {
     this.response = text;
     this.streaming = isStreaming;
+    if (!isStreaming) this.base = text;
     return this.flush();
+  }
+
+  /**
+   * Apply an edit-mode reply (language.md section 7) to the last complete program, with
+   * lang-core's mergeStatements. Call it with the reply so far while it streams, then once more
+   * with isStreaming false. Statements the edit does not touch keep their elements and ids.
+   */
+  applyPatch(patch: string, isStreaming: boolean): DrawResult {
+    const base = this.base ?? "";
+    const part = isStreaming ? completeStatements(patch) : patch;
+    const merged = part.trim() ? mergeStatements(base, part) : base;
+    return this.update(merged, isStreaming);
+  }
+
+  /** The program being drawn (after any edits). */
+  get text(): string | null {
+    return this.response;
+  }
+
+  /** The errors the runtime reported for the current answer. */
+  get issues(): readonly OpenUIError[] {
+    return this.errors;
   }
 
   /** The last draw. */
@@ -129,6 +182,15 @@ export class OpenUIScene {
   /** Render with the runtime, then draw. */
   flush(): DrawResult {
     if (this.disposed && this.last) return this.last;
+    this.flushing = true;
+    try {
+      return this.flushNow();
+    } finally {
+      this.flushing = false;
+    }
+  }
+
+  private flushNow(): DrawResult {
     let out = this.runtime.render(this.response, this.streaming);
     if (!this.mounted) {
       this.mounted = true;
@@ -171,10 +233,15 @@ export class OpenUIScene {
       y: this.origin.y + pad,
       width: this.width - pad * 2,
     });
+    let height = size.height;
+    if (this.options.showIssues !== false && !view.isStreaming && this.errors.length) {
+      const top = this.origin.y + pad + height + (height ? 16 : 0);
+      height = top - this.origin.y - pad + root.issues(this.errors, { x: this.origin.x + pad, y: top, width: this.width - pad * 2 }).height;
+    }
     const elements: DraftElement[] = [];
-    if (frameId && (size.height || builder.overlay.length)) {
+    if (frameId && (height || builder.overlay.length)) {
       const bottom = Math.max(
-        this.origin.y + pad + size.height,
+        this.origin.y + pad + height,
         ...builder.overlay.map((el) => el.y + el.height),
       );
       elements.push(builder.frame(frameId, this.origin.x, this.origin.y, this.width, bottom - this.origin.y + pad, frameName as string));

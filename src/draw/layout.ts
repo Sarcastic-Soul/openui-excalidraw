@@ -1,6 +1,6 @@
 /** Layout components: Stack, Card, Tabs, Accordion, Steps, Carousel, Separator, Modal. */
 import type { ElementNode } from "@openuidev/lang-core";
-import { drawer, itemsOf, type Draw } from "../core/draw";
+import { drawer, itemsOf, type Draw } from "../core/draw.ts";
 
 type Node = ElementNode;
 const isNode = (v: unknown): v is Node => !!v && typeof v === "object" && (v as Node).type === "element";
@@ -219,8 +219,32 @@ export function paged<T>(
   return { width: box.width, height: height + (pages > 1 ? 24 : 0) };
 }
 
+/**
+ * Carousel, as in react-ui: a row of same-height slide cards about 280 px wide, as many as fit;
+ * react-ui scrolls the row, here the arrows page through it.
+ */
 export const Carousel = drawer({
-  draw: (p, d, box) => paged(d, box, itemsOf(p.children)),
+  draw: (p, d, box) => {
+    const frames: { height: number }[] = [];
+    let row = 0;
+    // Each slide is a list of children: no flattening here
+    const slides = (Array.isArray(p.children) ? p.children : []).filter((s: unknown) => itemsOf(s).length > 0);
+    const size = paged(d, box, slides, 260, 16, (slide, b) => {
+      const pad = 12;
+      const frame = d.rect(`slide${frames.length}`, b.x, b.y, b.width, 0, {
+        rounded: true,
+        strokeColor: p.variant === "sunk" ? d.theme.faint : d.theme.ink,
+        backgroundColor: p.variant === "sunk" ? d.theme.sunk : "transparent",
+        fillStyle: "solid",
+      });
+      frames.push(frame);
+      const inner = d.stack(slide, { x: b.x + pad, y: b.y + pad, width: b.width - pad * 2 });
+      row = Math.max(row, inner.height + pad * 2);
+      return { height: inner.height + pad * 2 };
+    });
+    for (const frame of frames) frame.height = row;
+    return size;
+  },
 });
 
 /** Modal: drawn over everything when its $binding is true; the x closes it. */

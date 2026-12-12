@@ -1,8 +1,8 @@
 /** Tables, lists, metrics and the card-block components. */
 import type { ElementNode } from "@openuidev/lang-core";
-import { drawer, itemsOf, type Draw } from "../core/draw";
-import { toneOf } from "../core/theme";
-import { paged } from "./layout";
+import { drawer, itemsOf, type Draw } from "../core/draw.ts";
+import { toneOf } from "../core/theme.ts";
+import { paged } from "./layout.ts";
 
 type Node = ElementNode;
 const isNode = (v: unknown): v is Node => !!v && typeof v === "object" && (v as Node).type === "element";
@@ -39,7 +39,7 @@ function grid(
   d: Draw,
   box: { x: number; y: number; width: number },
   cols: Column[],
-  cellPress?: (row: number, col: number, el: import("../core/scene").DraftElement) => void,
+  cellPress?: (row: number, col: number, el: import("../core/scene.ts").DraftElement) => void,
 ) {
   if (!cols.length) return { width: 0, height: 0 };
   const rows = Math.max(0, ...cols.map((c) => c.cells.length));
@@ -336,16 +336,25 @@ export const MetricIndicatorInline = drawer({
 
 export const MetricIndicatorWithStrikethrough = drawer({
   draw: (p, d, box) => {
-    const v = d.text("v", box.x, box.y, box.width - 160, p.value, { size: 24 });
-    let x = box.x + v.width + 10;
+    const v = d.text("v", box.x, box.y, box.width, p.value, { size: 24 });
+    // The old value and the trend go beside the value when they fit, else on the next line
+    const prevWidth = p.previousValue ? d.measure(p.previousValue, { size: 16, oneLine: true }).width + 10 : 0;
+    const trendWidth = p.trend ? 70 : 0;
+    const beside = v.width + 10 + prevWidth + trendWidth <= box.width;
+    let x = beside ? box.x + v.width + 10 : box.x;
+    const y = beside ? box.y + 6 : box.y + v.height + 2;
+    let extra = 0;
     if (p.previousValue) {
-      const prev = d.text("prev", x, box.y + 6, 120, p.previousValue, { size: 16, color: d.theme.muted, oneLine: true });
-      d.line("strike", x - 2, box.y + 6 + prev.height / 2, [[0, 0], [prev.width + 4, 0]], { strokeColor: d.theme.muted });
+      const prev = d.text("prev", x, y, Math.min(120, box.width), p.previousValue, { size: 16, color: d.theme.muted, oneLine: true });
+      d.line("strike", x - 2, y + prev.height / 2, [[0, 0], [prev.width + 4, 0]], { strokeColor: d.theme.muted });
       x += prev.width + 10;
+      extra = prev.height;
     }
-    trend(d, p.trend, x, box.y + 6);
-    const s = d.text("s", box.x, box.y + v.height + 2, box.width, p.subtext, { size: 13, color: d.theme.muted });
-    return { width: box.width, height: v.height + (s.height ? s.height + 2 : 0) };
+    if (p.trend) extra = Math.max(extra, 20);
+    trend(d, p.trend, x, y);
+    const top = box.y + v.height + (beside || !extra ? 0 : extra + 2);
+    const s = d.text("s", box.x, top + 2, box.width, p.subtext, { size: 13, color: d.theme.muted });
+    return { width: box.width, height: top - box.y + (s.height ? s.height + 2 : 0) };
   },
 });
 
@@ -467,7 +476,9 @@ export const ContextCardBlock = drawer({
           y += 100;
         }
         y += isNode(item.props.title) ? dd.child(item.props.title, { ...b, y }).height : dd.text(`t`, b.x, y, b.width, item.props.title, { size: 17 }).height;
-        const body = dd.text("b", b.x, y + 6, b.width, item.props.body, { size: 14, color: dd.theme.muted });
+        // body is markdown; the canvas shows it as plain text
+        const plain = typeof item.props.body === "string" ? item.props.body.replace(/(\*\*|__|`)(.+?)\1/g, "$2").replace(/(^|\s)[*_](\S.*?\S|\S)[*_](?=\s|$|[.,!?])/g, "$1$2") : item.props.body;
+        const body = dd.text("b", b.x, y + 6, b.width, plain, { size: 14, color: dd.theme.muted });
         return y - b.y + (body.height ? body.height + 6 : 0);
       },
       (item, i) => ({
@@ -489,11 +500,18 @@ export const CompositeCardBlock = drawer({
         for (const part of itemsOf(item.props.body)) y += drawSlot(dd, part, { ...b, y }) + 10;
         const footer = item.props.footer as { price?: unknown; button?: unknown } | undefined;
         if (footer?.price || footer?.button) {
-          const m = dd.mark();
-          const btn = footer.button ? dd.child(footer.button, { x: b.x, y, width: b.width / 2 }) : { width: 0, height: 0 };
-          dd.shift(m, b.width - btn.width, 0);
-          const price = footer.price ? drawSlot(dd, footer.price, { x: b.x, y, width: b.width - btn.width - 8 }) : 0;
-          y += Math.max(btn.height, price) + 10;
+          if (b.width >= 320 || !footer.price || !footer.button) {
+            // Price on the left, button on the right
+            const m = dd.mark();
+            const btn = footer.button ? dd.child(footer.button, { x: b.x, y, width: b.width / 2 }) : { width: 0, height: 0 };
+            dd.shift(m, b.width - btn.width, 0);
+            const price = footer.price ? drawSlot(dd, footer.price, { x: b.x, y, width: b.width - btn.width - 8 }) : 0;
+            y += Math.max(btn.height, price) + 10;
+          } else {
+            // Narrow card: price, then the button under it
+            y += drawSlot(dd, footer.price, b.width ? { ...b, y } : b) + 8;
+            y += dd.child(footer.button, { x: b.x, y, width: b.width }).height + 10;
+          }
         }
         return y - b.y - 10;
       },

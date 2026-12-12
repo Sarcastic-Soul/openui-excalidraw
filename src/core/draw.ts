@@ -9,11 +9,11 @@ import type { ElementNode } from "@openuidev/lang-core";
 import { parseStructuredRules, resolveStateField, validate } from "@openuidev/lang-core";
 import type { StateField } from "@openuidev/lang-core";
 import type { RendererView } from "@openuidev/lang-core/runtime";
-import { iconPolylines, resolveIcon } from "./icons";
-import type { DraftElement, Mark, SceneBuilder, Style, TextOptions } from "./scene";
-import { hash } from "./scene";
-import { FONT, layoutText, truncate, type LineMeasurer, type TextBlock } from "./text";
-import type { Theme } from "./theme";
+import { iconPolylines, resolveIcon } from "./icons.ts";
+import type { DraftElement, Mark, SceneBuilder, Style, TextOptions } from "./scene.ts";
+import { hash } from "./scene.ts";
+import { FONT, layoutText, truncate, type LineMeasurer, type TextBlock } from "./text.ts";
+import type { Theme } from "./theme.ts";
 
 export interface Box {
   x: number;
@@ -209,12 +209,27 @@ export class Draw {
   }
 
   /**
+   * Words are not cut in two: when the longest word is wider than the line, the text gets
+   * smaller (down to 70% and at least 10 px). Only a word that still does not fit is broken.
+   */
+  private fitWords(raw: string, style: TextStyle, maxWidth: number): TextStyle {
+    if (style.oneLine) return style;
+    const size = style.size ?? this.theme.size.body;
+    const family = FONT[style.font ?? "hand"];
+    const longest = Math.max(...raw.split(/\s+/).map((w) => this.painter.measure(w, size, family)));
+    if (longest <= maxWidth) return style;
+    const fitted = Math.max(10, Math.round(size * 0.7), Math.floor((size * maxWidth) / longest));
+    return fitted < size ? { ...style, size: fitted } : style;
+  }
+
+  /**
    * Draws text at x, y, wrapped to `width`. With align center/right the text is placed inside
    * [x, x + width]. Returns the size of the text.
    */
   text(part: string, x: number, y: number, width: number, text: unknown, style: TextStyle = {}): Size & { el: DraftElement | null } {
     const raw = String(text ?? "");
     if (!raw) return { width: 0, height: 0, el: null };
+    style = this.fitWords(raw, style, Math.max(10, style.maxWidth ?? width));
     const block = this.measure(raw, style, Math.max(10, width));
     const align = style.align ?? "left";
     const left = align === "center" ? x + (width - block.width) / 2 : align === "right" ? x + width - block.width : x;
@@ -361,6 +376,44 @@ export class Draw {
       });
       return { width, height: 36 };
     }
+  }
+
+  /**
+   * A sketched note listing the answer's errors, so they show on the canvas and not only in
+   * `onError`: unknown components (`[Unknown: Foo]`), render errors, unresolved references.
+   */
+  issues(errors: readonly { code?: string; component?: string; statementId?: string; message?: string }[], box: Box): Size {
+    const tone = this.theme.tones.danger;
+    return this.group("issues", () => {
+      const frame = this.rect("issues", box.x, box.y, box.width, 0, {
+        strokeColor: tone.stroke,
+        strokeStyle: "dashed",
+        backgroundColor: tone.fill,
+        fillStyle: "hachure",
+        opacity: 80,
+      });
+      let y = box.y + 10;
+      const n = errors.length;
+      y += this.text("issues.title", box.x + 12, y, box.width - 24, `${n} ${n === 1 ? "issue" : "issues"} in this answer`, {
+        size: this.theme.size.small,
+        color: tone.stroke,
+      }).height + 4;
+      errors.slice(0, 8).forEach((e, i) => {
+        const what = e.code === "unknown-component" && e.component ? `[Unknown: ${e.component}]` : e.component ? `${e.code}: ${e.component}` : (e.code ?? "error");
+        const where = e.statementId ? ` in ${e.statementId}` : "";
+        // The first sentence; the rest (e.g. the list of available components) is for the model.
+        const message = (e.message ?? "").split(/\n|(?<=[.!?])\s|\s(?=Available)/)[0].trim();
+        const line = `${what}${where}${message ? `: ${message}` : ""}`;
+        y += this.text(`issues.${i}`, box.x + 12, y, box.width - 24, line.length > 160 ? `${line.slice(0, 157)}...` : line, {
+          size: this.theme.size.tiny,
+          font: "sans",
+          color: this.theme.ink,
+        }).height + 2;
+      });
+      if (n > 8) y += this.text("issues.more", box.x + 12, y, box.width - 24, `and ${n - 8} more`, { size: this.theme.size.tiny, color: this.theme.muted }).height;
+      frame.height = y - box.y + 8;
+      return { width: box.width, height: frame.height };
+    });
   }
 
   private nextIndex(base: string): number {
