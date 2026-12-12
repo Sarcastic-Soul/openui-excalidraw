@@ -183,21 +183,112 @@ function runValidation(files: Record<string, string>): string[] {
   });
 }
 
-/** Stream the case into the Excalidraw renderer, as the demo does, and summarize what it drew. */
+/**
+ * What the fixture library should put on the canvas for an expected tree: the texts it must
+ * show and how many of each component it draws. Select items only show when the menu is open,
+ * and Input shows its value or placeholder, so those are only counted.
+ */
+function expectedDrawing(root: unknown) {
+  const texts: string[] = [];
+  const counts: Record<string, number> = {};
+  const show = (v: unknown) => {
+    if (v != null && typeof v !== "object" && String(v).trim()) texts.push(String(v));
+  };
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) return v.forEach((x) => walk(x));
+    if (!v || typeof v !== "object") return;
+    const node = v as { type?: string; props?: Dict };
+    if (!node.type || !node.props) return;
+    const p = node.props;
+    const count = (drawn: boolean) => drawn && (counts[node.type!] = (counts[node.type!] ?? 0) + 1);
+    switch (node.type) {
+      case "Text":
+      case "Tag":
+        show(p.text);
+        count(!!String(p.text ?? "").trim());
+        return;
+      case "Metric":
+        show(p.label);
+        show(p.value);
+        count(true);
+        return;
+      case "Button":
+        show(p.label);
+        count(true);
+        return;
+      case "Card":
+        show(p.title);
+        count(true);
+        return walk(p.children);
+      case "Input":
+      case "Select":
+        count(true);
+        return;
+      case "Table": {
+        const cols = (Array.isArray(p.columns) ? p.columns : []) as { props?: Dict }[];
+        count(cols.length > 0);
+        for (const c of cols) {
+          show(c.props?.label);
+          // A cell is a component, or a value written out as text (arrays and objects as JSON)
+          for (const cell of Array.isArray(c.props?.data) ? c.props.data : []) {
+            if (cell && typeof cell === "object" && (cell as { type?: string }).type && (cell as { props?: Dict }).props) walk(cell);
+            else if (cell && typeof cell === "object") texts.push(JSON.stringify(cell));
+            else show(cell);
+          }
+        }
+        return;
+      }
+      default:
+        for (const value of Object.values(p)) walk(value);
+    }
+  };
+  walk(root);
+  return { texts, counts };
+}
+
+/**
+ * Stream the case into the Excalidraw renderer, as the demo does, and check what it drew: the
+ * tree at stream end, the texts on the canvas and the number of each component. Editing cases
+ * draw the program first, then stream the patch through scene.applyPatch.
+ */
 function runDrawn(files: Record<string, string>): string[] {
   const expected = JSON.parse(files["expected.json"]) as Dict;
-  const { chunks } = programOf(files);
-  const scene = new OpenUIScene({ library, measure: estimateLineWidth });
+  const scene = new OpenUIScene({ library, measure: estimateLineWidth, showIssues: false });
   try {
+    let result;
+    const chunks = files["chunks.json"] ? (JSON.parse(files["chunks.json"]) as string[]) : [files["input.oui"]];
     let text = "";
     for (const chunk of chunks) scene.update((text += chunk), true);
-    const result = scene.update(text, false);
-    if (!("root" in expected)) return [];
+    result = scene.update(text, false);
+    const diffs: string[] = [];
+    if (files["patch.oui"] !== undefined) {
+      const patch = files["patch.oui"];
+      for (let end = 8; end < patch.length; end += 8) scene.applyPatch(patch.slice(0, end), true);
+      result = scene.applyPatch(patch, false);
+      const statements = (scene.text ?? "").split("\n").flatMap((l) => /^(\$?\w+)\s*=(?!=)/.exec(l)?.[1] ?? []);
+      if (expected.statements && !same(statements, expected.statements))
+        diffs.push(`drawn statements: expected ${JSON.stringify(expected.statements)}, got ${JSON.stringify(statements)}`);
+    }
+    if (!("root" in expected)) return diffs;
     const ctx = result.view.evaluationContext;
     const root = summarize(result.tree.root, (ast) => (ctx ? evaluate(ast as never, ctx) : null));
-    const drawn = result.elements.length;
-    const diffs = same(root, expected.root) ? [] : [`drawn root: expected ${JSON.stringify(expected.root)}, got ${JSON.stringify(root)}`];
-    if (expected.root && drawn < 2) diffs.push(`only ${drawn} elements drawn`);
+    if (!same(root, expected.root)) diffs.push(`drawn root: expected ${JSON.stringify(expected.root)}, got ${JSON.stringify(root)}`);
+    // The canvas itself
+    const want = expectedDrawing(expected.root);
+    const norm = (t: string) => t.replace(/\s+/g, " ").trim();
+    const drawnTexts = result.elements.filter((e) => e.type === "text").map((e) => norm(String((e as unknown as { text: string }).text)));
+    const missing = want.texts.filter((t) => !drawnTexts.includes(norm(t)));
+    if (missing.length) diffs.push(`texts not drawn: ${JSON.stringify(missing)} (drawn: ${JSON.stringify(drawnTexts)})`);
+    const keys: Record<string, Set<string>> = {};
+    for (const e of result.elements) {
+      const ou = (e.customData as { openui?: { component: string; key: string } } | undefined)?.openui;
+      if (ou) (keys[ou.component] ??= new Set()).add(ou.key);
+    }
+    for (const [type, n] of Object.entries(want.counts)) {
+      const got = keys[type]?.size ?? 0;
+      if (got !== n) diffs.push(`${type}: expected ${n} drawn, got ${got}`);
+    }
+    if (expected.root && result.elements.length < 2) diffs.push(`only ${result.elements.length} elements drawn`);
     return diffs;
   } catch (e) {
     return [`drawing threw: ${e instanceof Error ? e.stack : String(e)}`];

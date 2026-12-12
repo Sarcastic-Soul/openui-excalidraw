@@ -4,7 +4,8 @@ import { OpenUIScene } from "../src/scene";
 import { createDeskTools } from "../demo/tools";
 
 const dir = new URL("../demo/programs/", import.meta.url);
-const programs = readdirSync(dir).filter((f) => f.endsWith(".oui"));
+// broken-answer.oui has mistakes on purpose (test/excalidraw.test.ts checks how they show)
+const programs = readdirSync(dir).filter((f) => f.endsWith(".oui") && f !== "broken-answer.oui");
 
 describe("demo programs", () => {
   for (const file of programs) {
