@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { SHOTS, clickDrawn, find, play, state, texts, toScreen } from "./helpers";
+import { fit, SHOTS, clickDrawn, find, play, state, texts, toScreen } from "./helpers";
 
 test("streams a program onto the canvas element by element", async ({ page }) => {
   await page.goto("/?program=support-desk&autoplay=1&speed=0.5");
@@ -67,6 +67,7 @@ test("support desk: select, switch and slider change $state, the query reruns, a
   // Tabs: the chart view
   await clickDrawn(page, { text: "By status" });
   expect(await find(page, { component: "BarChart", type: "rectangle" })).not.toBeNull();
+  await fit(page);
   await page.screenshot({ path: `${SHOTS}/support-desk-after.png` });
   // Mutation + query refresh + @Set through one button
   await clickDrawn(page, { text: "Close tickets older than 5 days" });
@@ -82,6 +83,7 @@ test("signup form: typing in a drawn input, validation, radio, chips, checkboxes
   expect(await page.evaluate(() => window.__oui!.events.length)).toBe(0);
   const errs = (await texts(page)).filter((t) => /required/i.test(t));
   expect(errs.length).toBeGreaterThan(0);
+  await fit(page);
   await page.screenshot({ path: `${SHOTS}/form-validation.png` });
   // Type into the drawn Name input: a text box opens over it
   await clickDrawn(page, { component: "Input", type: "rectangle", nth: 0 });
@@ -101,6 +103,7 @@ test("signup form: typing in a drawn input, validation, radio, chips, checkboxes
   await clickDrawn(page, { text: "Beta builds" });
   const form = await page.evaluate(() => window.__oui!.renderer!.scene.view!.getFieldValue("signup", "topics"));
   expect(form).toEqual(["canvas", "charts"]);
+  await fit(page);
   await page.screenshot({ path: `${SHOTS}/form-filled.png` });
   await clickDrawn(page, { text: "Create account" });
   const events = await page.evaluate(() => window.__oui!.events);
@@ -110,6 +113,7 @@ test("signup form: typing in a drawn input, validation, radio, chips, checkboxes
   // Modal via @Set($showTerms, true)
   await clickDrawn(page, { text: "Read the terms" });
   expect(await find(page, { text: "Beta terms" })).not.toBeNull();
+  await fit(page);
   await page.screenshot({ path: `${SHOTS}/modal.png` });
   await clickDrawn(page, { text: "Got it" });
   expect(await find(page, { text: "Beta terms" })).toBeNull();
@@ -137,6 +141,7 @@ test("edit mode: clicks select like plain Excalidraw; moved parts stay moved aft
   expect(await state(page, "$count")).toBe(1);
   const after = (await find(page, { text: "Counter" }))!;
   expect(Math.round(after.x)).toBe(Math.round(moved.x));
+  await fit(page);
   await page.screenshot({ path: `${SHOTS}/edited.png` });
 });
 
@@ -181,4 +186,81 @@ test("gallery: charts, an editable table and option cards", async ({ page }) => 
   const plan = await page.evaluate(() => window.__oui!.renderer!.scene.view!.getFieldValue(undefined, "plan"));
   expect(JSON.stringify(plan)).toContain("org");
   await page.screenshot({ path: `${SHOTS}/gallery-choices.png` });
+});
+
+test("edit the answer: a saved patch streams in, untouched parts keep their elements", async ({ page }) => {
+  await play(page, "support-desk");
+  const filtersBefore = await page.evaluate(() =>
+    window.__oui!.renderer!.getElements().filter((e: any) => e.customData.openui.statementId === "regionField").map((e) => [e.id, e.version]),
+  );
+  expect(filtersBefore.length).toBeGreaterThan(0);
+  await page.getByTestId("apply-edit").click();
+  await page.waitForFunction(() => window.__oui?.done === true, null, { timeout: 60_000 });
+  await page.waitForTimeout(300);
+  const now = await texts(page);
+  expect(now.some((t) => t.startsWith("Edited:"))).toBe(true);
+  expect(now).toContain("Closed");
+  const filtersAfter = await page.evaluate(() =>
+    window.__oui!.renderer!.getElements().filter((e: any) => e.customData.openui.statementId === "regionField").map((e) => [e.id, e.version]),
+  );
+  expect(filtersAfter).toEqual(filtersBefore);
+  await fit(page);
+  await page.screenshot({ path: `${SHOTS}/support-desk-edited.png` });
+});
+
+test("an answer with mistakes: the problems are drawn on the canvas", async ({ page }) => {
+  await play(page, "broken-answer");
+  const now = await texts(page);
+  expect(now.some((t) => t.includes("[Unknown: Sparkline]"))).toBe(true);
+  expect(now).toContain("Mon");
+  await expect(page.getByTestId("issues")).toContainText("unknown-component");
+  await fit(page);
+  await page.screenshot({ path: `${SHOTS}/broken-answer.png` });
+});
+
+test("showcase: card blocks, images, carousel paging, icon buttons", async ({ page }) => {
+  await play(page, "showcase");
+  const now = await texts(page);
+  for (const t of ["Weekend in Porto", "Budget", "River flat", "Douro valley day trip", "Day 1", "Share this plan"]) expect(now).toContain(t);
+  const images = await page.evaluate(() => window.__oui!.api!.getSceneElements().filter((e) => e.type === "image").length);
+  expect(images).toBeGreaterThan(4);
+  await fit(page);
+  await page.screenshot({ path: `${SHOTS}/showcase.png` });
+  // The carousel shows the slides that fit; the arrow pages on
+  const day3 = await find(page, { text: "Day 3" });
+  if (!day3) {
+    await clickDrawn(page, { component: "Carousel", type: "ellipse", nth: 1 });
+    expect(await find(page, { text: "Day 3" })).not.toBeNull();
+  }
+  await clickDrawn(page, { component: "IconButton", type: "ellipse", nth: 2 });
+  const events = await page.evaluate(() => window.__oui!.events);
+  expect(events[0].humanFriendlyMessage).toBe("Save the plan");
+});
+
+test("copies of the drawn UI are the user's: they survive redraws", async ({ page }) => {
+  await play(page, "counter");
+  await page.getByTestId("interactive").uncheck();
+  const title = (await find(page, { text: "Counter" }))!;
+  const at = await toScreen(page, title.x + 10, title.y + 8);
+  await page.mouse.click(at.x, at.y);
+  await page.keyboard.press("Control+d");
+  await page.waitForTimeout(200);
+  // Move the copy (it stays selected) clear of the original
+  await page.evaluate(() => {
+    const api = window.__oui!.api!;
+    const picked = api.getAppState().selectedElementIds;
+    api.updateScene({
+      elements: api.getSceneElementsIncludingDeleted().map((e) => (picked[e.id] ? { ...e, x: e.x + 900, version: e.version + 1 } : e)),
+    });
+  });
+  const count = () => page.evaluate(() => window.__oui!.api!.getSceneElements().length);
+  const withCopy = await count();
+  const ours = await page.evaluate(() => window.__oui!.renderer!.getElements().length);
+  expect(withCopy).toBeGreaterThan(ours);
+  await page.keyboard.press("Escape");
+  await page.getByTestId("interactive").check();
+  await clickDrawn(page, { text: "+1" });
+  await clickDrawn(page, { text: "+1" });
+  expect(await state(page, "$count")).toBe(2);
+  expect(await count()).toBe(withCopy);
 });

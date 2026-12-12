@@ -2,8 +2,8 @@
  * Live mode: a tiny server route that streams an OpenUI Gateway answer to the browser.
  * The API key stays in this Node process; the browser only sees OpenUI Lang text.
  *
- * Key lookup: THESYS_API_KEY in the environment, else in the file named by OPENUI_ENV_FILE
- * (default: .env in the project root). Only that one variable is read from the file.
+ * Key lookup: THESYS_API_KEY in the environment, else in .env in the project root (gitignored,
+ * see .env.example). Only that one variable is read from the file.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";

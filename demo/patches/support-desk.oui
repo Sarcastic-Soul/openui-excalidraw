@@ -1,0 +1,5 @@
+header = CardHeader("Support desk", "Edited: a Closed card, and the status column as tags")
+kpis = Stack([kpiOpen, kpiPending, kpiClosed, kpiAge], "row", "m", "stretch", "start", true)
+kpiClosed = Card([TextContent("Closed", "small"), TextContent("" + closedCount, "large-heavy")])
+statusTags = @Each(rows, "r", Tag(r.status, null, "sm", r.status == "open" ? "warning" : r.status == "closed" ? "success" : "info"))
+ticketTable = Table([Col("Ticket", rows.id), Col("Title", rows.title), Col("Region", rows.region), Col("Age (d)", rows.age, "number"), Col("Status", statusTags)])

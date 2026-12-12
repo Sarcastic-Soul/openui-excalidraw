@@ -5,6 +5,8 @@ import { defineConfig, type Plugin } from "vite";
 import { gatewayMiddleware } from "./demo/server/gateway.ts";
 
 const root = import.meta.dirname;
+/** Dev server port: PORT in the environment, default 5303. */
+const port = Number(process.env.PORT ?? 5303);
 
 /** Live mode route, with the system prompt built from this package's library. */
 function liveMode(): Plugin {
@@ -42,8 +44,9 @@ function excalidrawAssets(): Plugin {
 export default defineConfig({
   root: "demo",
   plugins: [react(), liveMode(), excalidrawAssets()],
-  server: { port: 5303, strictPort: true, watch: { ignored: ["**/demo/recorded/**"] } },
-  preview: { port: 5303 },
+  // 127.0.0.1, not localhost: localhost can resolve to two addresses and Playwright then waits on the wrong one.
+  server: { host: "127.0.0.1", port, strictPort: true, watch: { ignored: ["**/demo/recorded/**"] } },
+  preview: { host: "127.0.0.1", port, strictPort: true },
   define: { "process.env.IS_PREACT": JSON.stringify("false") },
   build: { outDir: "../dist-demo", emptyOutDir: true, chunkSizeWarningLimit: 4000 },
 });

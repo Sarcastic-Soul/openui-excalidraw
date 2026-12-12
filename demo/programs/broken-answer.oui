@@ -1,0 +1,6 @@
+root = Stack([title, intro, chart, mystery, total])
+title = TextContent("An answer with mistakes", "large-heavy")
+intro = TextContent("The model used a component that does not exist and a value it never defined. The rest still draws, and the problems are listed on the canvas.")
+chart = BarChart(["Mon", "Tue", "Wed"], [Series("Orders", [12, 19, 15])])
+mystery = Sparkline([4, 8, 6, 9])
+total = TextContent("Total this week: " + weekTotal)

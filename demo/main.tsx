@@ -28,6 +28,11 @@ const recorded = import.meta.glob("./recorded/*.oui", { query: "?raw", import: "
 const programs = Object.fromEntries(
   Object.entries({ ...saved, ...recorded }).map(([path, text]) => [path.split("/").pop()!.replace(/\.oui$/, ""), text]),
 );
+const nameOf = (path: string) => path.split("/").pop()!.replace(/\.oui$/, "");
+/** Saved edit-mode replies, applied on top of the program of the same name. */
+const patches = Object.fromEntries(
+  Object.entries(import.meta.glob("./patches/*.oui", { query: "?raw", import: "default", eager: true }) as Record<string, string>).map(([path, text]) => [nameOf(path), text]),
+);
 const PROGRAM_LABELS: Record<string, string> = {
   "support-desk": "Support desk (query, filters, mutation)",
   "signup-form": "Signup form (every field, validation)",
@@ -35,6 +40,8 @@ const PROGRAM_LABELS: Record<string, string> = {
   counter: "Counter (state in 6 lines)",
   "live-crm": "CRM (a recorded live answer)",
   gallery: "Gallery (charts, data, choices)",
+  showcase: "Showcase (cards, carousel, images)",
+  "broken-answer": "An answer with mistakes",
 };
 
 const params = new URLSearchParams(location.search);
@@ -54,6 +61,8 @@ function Demo() {
   const [events, setEvents] = useState<ActionEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [liveReady, setLiveReady] = useState<boolean | null>(null);
+  const [issues, setIssues] = useState<string[]>([]);
+  const [drawn, setDrawn] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/status")
@@ -71,11 +80,14 @@ function Demo() {
       rendererRef.current?.dispose({ removeElements: true });
       setEvents([]);
       setError(null);
+      setIssues([]);
+      setDrawn(null);
       const renderer = renderOpenUIToExcalidraw(api, {
         container: canvasRef.current,
         interactive,
         toolProvider: createDeskTools(),
         onAction: (event) => setEvents((list) => [event, ...list].slice(0, 8)),
+        onError: (errors) => setIssues(errors.map((e) => `${e.code}${e.component ? ` ${e.component}` : ""}${e.statementId ? ` in ${e.statementId}` : ""}`)),
       });
       rendererRef.current = renderer;
       window.__oui = { renderer, api, events: [], done: false };
@@ -105,8 +117,32 @@ function Demo() {
 
   const play = useCallback(() => {
     const text = programs[program] ?? "";
-    void run((signal) => replay(text, speed, signal));
+    setDrawn(program);
+    void run((signal) => replay(text, speed, signal)).then(() => setDrawn(program));
   }, [program, speed, run]);
+
+  /** Stream a saved edit-mode reply into the drawn answer (renderer.applyPatch). */
+  const applyEdit = useCallback(async () => {
+    const renderer = rendererRef.current;
+    const patch = drawn ? patches[drawn] : undefined;
+    if (!renderer || !patch) return;
+    abortRef.current?.abort();
+    const abort = new AbortController();
+    abortRef.current = abort;
+    setStreaming(true);
+    if (window.__oui) window.__oui.done = false;
+    let text = "";
+    for await (text of replay(patch, speed, abort.signal)) {
+      if (abort.signal.aborted) return;
+      renderer.applyPatch(text, true);
+      setSource(renderer.text ?? "");
+    }
+    renderer.applyPatch(text, false);
+    setSource(renderer.text ?? "");
+    setDrawn(null);
+    setStreaming(false);
+    if (window.__oui) window.__oui.done = true;
+  }, [drawn, speed]);
 
   const generate = useCallback(() => void run((signal) => live(prompt, signal)), [prompt, run]);
 
@@ -165,6 +201,11 @@ function Demo() {
             <button className="primary" onClick={play} disabled={!api} data-testid="play">
               {streaming ? "Restart" : "Stream it"}
             </button>
+            {drawn && patches[drawn] && !streaming && (
+              <button onClick={applyEdit} data-testid="apply-edit">
+                Stream an edit to this answer
+              </button>
+            )}
           </section>
         ) : (
           <section>
@@ -186,6 +227,12 @@ function Demo() {
             Export .excalidraw
           </button>
         </section>
+
+        {issues.length > 0 && !streaming && (
+          <p className="note" data-testid="issues">
+            onError: {issues.join("; ")}
+          </p>
+        )}
 
         {error && (
           <p className="error" role="alert">

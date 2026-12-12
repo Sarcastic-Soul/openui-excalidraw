@@ -14,8 +14,8 @@ type Match = { text?: string; component?: string; type?: string; statementId?: s
 /** Scene info about the first drawn element matching `m` (text elements by their text). */
 export async function find(page: Page, m: Match) {
   return page.evaluate((m) => {
-    const api = window.__oui!.api!;
-    const els = api.getSceneElements().filter((el: any) => {
+    // Only the renderer's own elements, not copies the user made of them
+    const els = window.__oui!.renderer!.getElements().filter((el: any) => {
       const ou = el.customData?.openui;
       if (!ou) return false;
       if (m.type && el.type !== m.type) return false;
@@ -31,8 +31,8 @@ export async function find(page: Page, m: Match) {
 
 export async function texts(page: Page): Promise<string[]> {
   return page.evaluate(() =>
-    window.__oui!.api!.getSceneElements()
-      .filter((el: any) => el.type === "text" && el.customData?.openui)
+    window.__oui!.renderer!.getElements()
+      .filter((el: any) => el.type === "text")
       .map((el: any) => String(el.text).replace(/\s+/g, " ")),
   );
 }
@@ -77,4 +77,29 @@ export async function clickDrawn(page: Page, m: Match, fx = 0.5, fy = 0.5) {
 
 export async function state(page: Page, name: string) {
   return page.evaluate((name) => window.__oui!.renderer!.scene.view!.store.get(name), name);
+}
+
+/**
+ * Before a screenshot: zoom and scroll so the whole drawing is in view, clear of Excalidraw's
+ * toolbar (top) and zoom control (bottom left).
+ */
+export async function fit(page: Page) {
+  await page.evaluate(() => {
+    const api = window.__oui!.api!;
+    const els = window.__oui!.renderer!.getElements();
+    if (!els.length) return;
+    const x0 = Math.min(...els.map((e) => e.x)), y0 = Math.min(...els.map((e) => e.y));
+    const x1 = Math.max(...els.map((e) => e.x + e.width)), y1 = Math.max(...els.map((e) => e.y + e.height));
+    const s = api.getAppState();
+    const top = 110, bottom = 72, side = 40;
+    const zoom = Math.min(1, (s.width - side * 2) / (x1 - x0), (s.height - top - bottom) / (y1 - y0));
+    api.updateScene({
+      appState: {
+        zoom: { value: zoom as never },
+        scrollX: (s.width / zoom - (x1 - x0)) / 2 - x0,
+        scrollY: top / zoom - y0,
+      },
+    });
+  });
+  await page.waitForTimeout(250);
 }

@@ -1,5 +1,9 @@
 import { defineConfig } from "@playwright/test";
 
+/** Same as vite.config.ts: PORT in the environment, default 5303. */
+const port = Number(process.env.PORT ?? 5303);
+const url = `http://127.0.0.1:${port}`;
+
 export default defineConfig({
   testDir: "e2e",
   timeout: 90_000,
@@ -7,14 +11,19 @@ export default defineConfig({
   reporter: [["list"]],
   outputDir: ".scratch/playwright",
   use: {
-    baseURL: "http://localhost:5303",
+    baseURL: url,
     viewport: { width: 1440, height: 900 },
-    launchOptions: { executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] },
+    // Playwright's own Chromium (npx playwright install chromium); CHROME_PATH picks another browser.
+    launchOptions: {
+      ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
+      args: ["--no-sandbox"],
+    },
   },
   webServer: {
     command: "npx vite",
-    url: "http://localhost:5303",
+    url,
+    env: { PORT: String(port) },
     reuseExistingServer: true,
-    timeout: 60_000,
+    timeout: 180_000,
   },
 });
