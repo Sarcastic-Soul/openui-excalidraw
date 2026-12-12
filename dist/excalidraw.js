@@ -154,10 +154,26 @@ export function renderOpenUIToExcalidraw(api, options = {}) {
     }
     // ─── Field text edited with Excalidraw's own text editor ───
     let lastElements = null;
+    /** A pointer is down on the page (the user may be in the middle of a resize). */
+    let pointerHeld = false;
+    /** The frame was resized: lay the UI out again at the new width once the pointer is up. */
+    let resized = false;
+    const reflowIfResized = () => {
+        if (!resized || pointerHeld || disposed)
+            return;
+        resized = false;
+        scene.schedule();
+    };
     cleanups.push(api.onChange((elements) => {
         if (elements === lastElements || disposed)
             return;
         lastElements = elements;
+        const frame = elements.find((el) => el.id === frameId);
+        const mine = written.get(frameId);
+        if (frame && mine && Math.abs(frame.width - mine.width) > 2 && Math.abs(frame.width - scene.width) > 2) {
+            resized = true;
+            reflowIfResized();
+        }
         for (const el of elements) {
             if (el.type !== "text" || !owns(el) || !isField(el))
                 continue;
@@ -325,11 +341,21 @@ export function renderOpenUIToExcalidraw(api, options = {}) {
     // Capture phase on the document: runs before Excalidraw's own handlers, and works even when
     // the renderer is created before the canvas is mounted.
     if (typeof document !== "undefined") {
+        const down = () => (pointerHeld = true);
+        const up = () => {
+            pointerHeld = false;
+            // Excalidraw's own pointerup handler runs first; then the final frame width is in.
+            setTimeout(reflowIfResized, 0);
+        };
         document.addEventListener("pointerdown", onPointerDown, true);
         document.addEventListener("pointermove", onPointerMove, true);
+        document.addEventListener("pointerdown", down, true);
+        document.addEventListener("pointerup", up, true);
         cleanups.push(() => {
             document.removeEventListener("pointerdown", onPointerDown, true);
             document.removeEventListener("pointermove", onPointerMove, true);
+            document.removeEventListener("pointerdown", down, true);
+            document.removeEventListener("pointerup", up, true);
         });
     }
     scene.onDraw = sync;

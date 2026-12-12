@@ -23,7 +23,7 @@ There are no screenshots or embedded web pages on the canvas. Every card, button
 - **Forms.** Validation rules run on submit. Errors are drawn under the fields. Form values reach `onAction` as `formState`.
 - **Your edits stay.**
   - Switch the demo to edit mode and the canvas is plain Excalidraw again.
-  - Moving the frame moves the whole UI. Resizing the frame reflows the UI to the new width.
+  - Moving the frame moves the whole UI. Resizing the frame lays the UI out again at the new width once you let go.
   - Parts you move, restyle or delete stay that way across redraws.
   - Editing a drawn field with Excalidraw's own text editor writes the field's state.
   - Your own drawings next to the UI are never touched.
@@ -110,7 +110,7 @@ export function Canvas({ stream }: { stream: AsyncIterable<string> }) {
 }
 ```
 
-`renderOpenUIToExcalidraw` can also be called straight from the `excalidrawAPI` callback, before the canvas is in the DOM: clicks are caught on the document and matched to this canvas, so nothing needs to be mounted yet. With Vite, add `define: { "process.env.IS_PREACT": JSON.stringify("false") }` to the config, as Excalidraw's docs say.
+`renderOpenUIToExcalidraw` can also be called straight from the `excalidrawAPI` callback, before the canvas is in the DOM: clicks are caught on the document and matched to this canvas, so nothing needs to be mounted yet. With Vite, add `define: { "process.env.IS_PREACT": JSON.stringify("false") }` to the config, as Excalidraw's docs say. In a TypeScript app, the `import "@excalidraw/excalidraw/index.css"` line needs Vite's client types (`"types": ["vite/client"]` in `tsconfig.json`, which Vite's templates already have); without them tsc reports TS2882 for the CSS import.
 
 This snippet is tested as is: a separate small Vite app installs the package from a tarball of the repo, renders `Canvas`, and a browser clicks a drawn button (see "Tests").
 
@@ -169,7 +169,7 @@ Options for `renderOpenUIToExcalidraw`:
 
 ## Supported components: 82 of 82
 
-Every component in react-ui's `openuiLibrary` has a drawer. The unit test `test/renderer.test.ts` checks:
+All 82 components in react-ui's `openuiLibrary` have a drawer, `Slice` included. In react-ui 0.20.3's schemas `Slice(category, value)` is a data component: no chart takes it as a prop (PieChart, RadialChart and SingleStackedBarChart take `labels` and `values` arrays), so a valid program does not put it on screen. Its drawer is still there: a Slice on its own draws as a short `category: value` note, and Slice nodes passed in the `values` of PieChart, RadialChart or SingleStackedBarChart are drawn as that chart's slices. The unit test `test/renderer.test.ts` checks:
 
 - the component list;
 - the JSON schema;
@@ -217,8 +217,8 @@ The level 1 runner is upstream's own runner, pointed at the published `@openuide
 
 ```bash
 npm run typecheck   # tsc
-npm test            # vitest: 149 tests (unit, demo programs, conformance)
-npm run test:e2e    # Playwright: 12 browser tests, screenshots into docs/screenshots
+npm test            # vitest: 155 tests (unit, layout, demo programs, conformance)
+npm run test:e2e    # Playwright: 13 browser tests, screenshots into docs/screenshots
 npm run build       # library to dist/ and demo to dist-demo/
 ```
 
@@ -236,6 +236,7 @@ The Playwright tests start the dev server themselves on `127.0.0.1:5303` (`PORT`
   - works with radio, chips, checkboxes and a date;
   - opens a modal;
 - edit mode keeps moved parts;
+- resizing the frame lays the UI out again inside the new width;
 - copies of the drawn UI (Ctrl+D) survive redraws;
 - an answer with an unknown component shows the problem on the canvas;
 - `.excalidraw` export works;
@@ -243,7 +244,7 @@ The Playwright tests start the dev server themselves on `127.0.0.1:5303` (`PORT`
 - the gallery's editable table and option cards work;
 - the showcase's card blocks, images, carousel and icon buttons work.
 
-`test/excalidraw.test.ts` checks the same things against a stand-in for the Excalidraw API, with no browser.
+`test/excalidraw.test.ts` checks the same things against a stand-in for the Excalidraw API, with no browser, plus frame resizing in and out and that each issue is listed once. `test/layout.test.ts` checks narrow layouts: four cards in a row at 420 px wrap onto more lines instead of splitting words, table cells at 300 px wrap at spaces or cut a word with an ellipsis, and code still breaks long tokens so nothing is hidden.
 
 **Install check.** The package was also checked the way a user gets it: a `git archive` of the repo (the same files as the GitHub tarball), and then the GitHub tarball itself, installed with npm 12 into an empty app with React, Excalidraw and Vite; the README's `Canvas` snippet, copied as is, draws a counter and clicking its drawn button works; and `node -e 'import("openui-excalidraw")'` runs `openuiToExcalidrawFile` in plain Node.
 
@@ -316,10 +317,11 @@ With Playwright, `e2e/demo.spec.ts` already performs steps 1 to 5 and 7 with the
 ## Notes and limits
 
 - Images are fetched from their `src` into Excalidraw files. Until one loads, or if it fails, a sketch placeholder with the alt text is drawn. Only the showcase program uses images, local SVGs in `demo/public/images`.
-- Words are never split across lines unless a single word is wider than its box: text in a narrow box is drawn smaller first.
+- Words are never split across lines. Text in a narrow box is drawn smaller first; a single word that still does not fit is cut with an ellipsis. Code is the exception: long tokens break by characters so nothing is hidden.
+- A row of cards that do not wrap still wraps when each card would get narrower than 120 px.
+- A streamed edit shows each statement as soon as its line ends with every bracket and string closed; the final merge uses the whole reply.
 - Text in drawn fields is measured with the Excalidraw fonts once they load. The first frame before fonts load may be a few pixels off; it redraws when they arrive.
 - `@excalidraw/excalidraw` 0.18 lists React 18 as a peer of some of its own dependencies. npm prints peer warnings with React 19, but it works.
-- Frame resizing (reflow to the new width) is built in but has no automated test yet.
 
 ## License
 

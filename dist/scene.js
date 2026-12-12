@@ -15,7 +15,8 @@ import { defaultTheme } from "./core/theme.js";
 import { openuiExcalidrawLibrary } from "./library/standard.js";
 /**
  * The part of a streaming edit that is safe to merge: whole statements only. The statement
- * still being written is held back until the next one starts or the stream ends.
+ * still being written is held back until its line ends with every bracket and string closed
+ * (or the next statement starts, or the stream ends).
  */
 export function completeStatements(patch) {
     let text = patch;
@@ -27,7 +28,32 @@ export function completeStatements(patch) {
             return text.slice(0, close);
     }
     const starts = [...text.matchAll(/^\$?[A-Za-z_]\w*\s*=(?!=)/gm)].map((m) => m.index ?? 0);
-    return starts.length ? text.slice(0, starts[starts.length - 1]) : "";
+    if (!starts.length)
+        return "";
+    const last = text.slice(starts[starts.length - 1]);
+    // The last statement counts as done once its line has ended with every bracket and string closed.
+    return last.endsWith("\n") && closed(last) ? text : text.slice(0, starts[starts.length - 1]);
+}
+/** Whether all brackets and strings in a statement are closed. */
+function closed(statement) {
+    let depth = 0;
+    let quote = null;
+    for (let i = 0; i < statement.length; i++) {
+        const c = statement[i];
+        if (quote) {
+            if (c === "\\")
+                i++;
+            else if (c === quote)
+                quote = null;
+        }
+        else if (c === '"' || c === "'" || c === "`")
+            quote = c;
+        else if (c === "(" || c === "[" || c === "{")
+            depth++;
+        else if (c === ")" || c === "]" || c === "}")
+            depth--;
+    }
+    return !quote && depth === 0;
 }
 let instances = 0;
 export class OpenUIScene {

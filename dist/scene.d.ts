@@ -45,7 +45,8 @@ export interface SceneOptions {
 }
 /**
  * The part of a streaming edit that is safe to merge: whole statements only. The statement
- * still being written is held back until the next one starts or the stream ends.
+ * still being written is held back until its line ends with every bracket and string closed
+ * (or the next statement starts, or the stream ends).
  */
 export declare function completeStatements(patch: string): string;
 export interface DrawResult {
