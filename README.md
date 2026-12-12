@@ -48,13 +48,22 @@ All the screenshots are in [docs/screenshots](docs/screenshots). The Playwright 
 
 ## Install
 
-The package is not on npm. It installs from GitHub as a tarball; the built `dist/` is committed, so nothing is built on install:
+The package is not on npm. The built `dist/` is committed, so nothing is built on install and there is no install script. npm 12 refuses git and URL dependencies by default, so download the GitHub tarball and install the file:
 
 ```bash
-npm install https://codeload.github.com/Sarcastic-Soul/openui-excalidraw/tar.gz/refs/heads/master
+curl -L -o openui-excalidraw.tgz https://codeload.github.com/Sarcastic-Soul/openui-excalidraw/tar.gz/refs/heads/master
+npm install ./openui-excalidraw.tgz
 ```
 
-This works with the defaults of npm 12, which refuses git dependencies. `npm install github:Sarcastic-Soul/openui-excalidraw --allow-git=root` also works.
+If you allow it, npm can also fetch it directly:
+
+```bash
+npm install --allow-remote=root https://codeload.github.com/Sarcastic-Soul/openui-excalidraw/tar.gz/refs/heads/master
+# or
+npm install --allow-git=root github:Sarcastic-Soul/openui-excalidraw
+```
+
+All three were tried on npm 12.2 in empty projects. Older npm versions install the URL or `github:` form with no flag.
 
 Your app must have the peer dependencies installed: `react` and `react-dom` (18 or 19) and `@excalidraw/excalidraw` (0.18). Node 20 or newer. `@openuidev/lang-core` and `zod` come with the package.
 
@@ -236,7 +245,7 @@ The Playwright tests start the dev server themselves on `127.0.0.1:5303` (`PORT`
 
 `test/excalidraw.test.ts` checks the same things against a stand-in for the Excalidraw API, with no browser.
 
-**Install check.** The package was also checked the way a user gets it: `git archive` of the repo (the same files as the GitHub tarball) installed with npm 12 into an empty app with React, Excalidraw and Vite; the README's `Canvas` snippet, copied as is, draws a counter and clicking its drawn button works; and `node -e 'import("openui-excalidraw")'` runs `openuiToExcalidrawFile` in plain Node.
+**Install check.** The package was also checked the way a user gets it: a `git archive` of the repo (the same files as the GitHub tarball), and then the GitHub tarball itself, installed with npm 12 into an empty app with React, Excalidraw and Vite; the README's `Canvas` snippet, copied as is, draws a counter and clicking its drawn button works; and `node -e 'import("openui-excalidraw")'` runs `openuiToExcalidrawFile` in plain Node.
 
 ## Demo
 
