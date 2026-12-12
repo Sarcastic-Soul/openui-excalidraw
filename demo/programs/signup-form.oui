@@ -1,0 +1,16 @@
+root = Stack([title, intro, form, confirm])
+title = TextContent("Join the beta", "large-heavy")
+intro = TextContent("Tell us a little about you. Fields marked required are checked when you submit.")
+$plan = "team"
+$showTerms = false
+form = Form("signup", buttons, [nameField, emailField, planField, seatsField, startField, topicsField, notifyField, notesField])
+nameField = FormControl("Name", Input("name", "Ada Lovelace", "text", { required: true, minLength: 2 }))
+emailField = FormControl("Work email", Input("email", "you@company.com", "email", { required: true, email: true }))
+planField = FormControl("Plan", RadioGroup("plan", [RadioItem("Solo", "One seat, all features", "solo"), RadioItem("Team", "Up to 20 seats", "team"), RadioItem("Company", "Unlimited seats and SSO", "company")], "team", null, $plan))
+seatsField = FormControl("Seats", Slider("seats", "continuous", 1, 50, 1, [5], null, null), $plan == "solo" ? "Solo plans have one seat" : "Drag to pick a team size")
+startField = FormControl("Start date", DatePicker("start", "single", { required: true }))
+topicsField = FormControl("Interested in", Chips("topics", "multiple", [ChipItem("charts", "Charts"), ChipItem("forms", "Forms"), ChipItem("tables", "Tables"), ChipItem("canvas", "Canvas")], null, ["canvas"]))
+notifyField = FormControl("Updates", CheckBoxGroup("notify", [CheckBoxItem("Product news", "About once a month", "news", true), CheckBoxItem("Beta builds", "When a new build ships", "builds")]))
+notesField = FormControl("Anything else?", TextArea("notes", "Optional", 3))
+buttons = Buttons([Button("Create account", @ToAssistant("Create my beta account"), "primary"), Button("Read the terms", @Set($showTerms, true), "secondary")])
+confirm = Modal("Beta terms", $showTerms, [TextContent("The beta is free while it lasts. We may reset data between builds."), Button("Got it", @Set($showTerms, false), "primary")])

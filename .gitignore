@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-demo/
+.scratch/
+.tmp/
+test-results/
+playwright-report/
+.env
+.env.*
+*.env
+.envrc

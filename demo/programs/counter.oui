@@ -1,0 +1,6 @@
+root = Card([title, value, controls, status])
+$count = 0
+title = CardHeader("Counter", "Click the drawn buttons")
+value = TextContent("Count: " + $count, "large-heavy")
+controls = Buttons([Button("+1", @Set($count, $count + 1), "primary"), Button("-1", @Set($count, $count - 1), "secondary"), Button("Reset", @Reset($count), "tertiary")])
+status = $count >= 3 ? Callout("success", "Nice", "You reached " + $count + ".") : TextContent("Get to 3 to see a callout.", "small")

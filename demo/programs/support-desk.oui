@@ -1,0 +1,30 @@
+root = Stack([header, filters, kpis, views, footer])
+header = CardHeader("Support desk", "Tickets by region, live from the listTickets tool")
+$region = "all"
+$minAge = [0]
+$opts = { showClosed: false }
+$closed = false
+filters = Card([regionField, ageField, optsField], "sunk", "row", "l", "start", "start", true)
+regionField = FormControl("Region", Select("region", regionOpts, "Region", null, $region))
+regionOpts = [SelectItem("all", "All regions"), SelectItem("emea", "EMEA"), SelectItem("amer", "Americas"), SelectItem("apac", "APAC")]
+ageField = Slider("age", "discrete", 0, 10, 1, [0], "Older than (days)", null, $minAge)
+optsField = SwitchGroup("opts", [SwitchItem("Show closed", "Include closed tickets", "showClosed")], "clear", $opts)
+tickets = Query("listTickets", { region: $region }, { rows: [] })
+visible = $opts.showClosed ? tickets.rows : @Filter(tickets.rows, "status", "!=", "closed")
+rows = @Filter(visible, "age", ">=", $minAge[0])
+openCount = @Count(@Filter(tickets.rows, "status", "==", "open"))
+pendingCount = @Count(@Filter(tickets.rows, "status", "==", "pending"))
+closedCount = @Count(@Filter(tickets.rows, "status", "==", "closed"))
+kpis = Stack([kpiOpen, kpiPending, kpiAge], "row", "m", "stretch", "start", true)
+kpiOpen = Card([TextContent("Open", "small"), TextContent("" + openCount, "large-heavy")])
+kpiPending = Card([TextContent("Pending", "small"), TextContent("" + pendingCount, "large-heavy")])
+kpiAge = Card([TextContent("Average age (days)", "small"), TextContent("" + @Round(@Avg(rows.age), 1), "large-heavy")])
+views = Tabs([tabTable, tabChart])
+tabTable = TabItem("table", "Tickets", [ticketTable])
+tabChart = TabItem("chart", "By status", [statusChart])
+ticketTable = Table([Col("Ticket", rows.id), Col("Title", rows.title), Col("Region", rows.region), Col("Age (d)", rows.age, "number"), Col("Status", rows.status)])
+statusChart = BarChart(["Open", "Pending", "Closed"], [Series("Tickets", [openCount, pendingCount, closedCount])])
+closeOld = Mutation("closeTickets", { region: $region, minAge: 5 })
+footer = Stack([done, actions])
+done = Callout("success", "Closed", "Tickets older than 5 days are closed.", $closed)
+actions = Buttons([Button("Close tickets older than 5 days", Action([@Run(closeOld), @Run(tickets), @Set($closed, true)]), "primary"), Button("Summarize", @ToAssistant("Summarize the open tickets"), "secondary")])
