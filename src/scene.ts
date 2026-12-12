@@ -210,11 +210,14 @@ export class OpenUIScene {
     return null;
   }
 
-  /** Find a hit by statement id, element id or node key. */
+  /**
+   * Find a hit by statement id, element id or node key; failing that, the first one drawn
+   * inside that statement (the Input inside `nameField = FormControl(...)`).
+   */
   findHit(target: string, kind?: Hit["kind"]): Hit | undefined {
-    const hits = this.last?.hits ?? [];
-    const match = (h: Hit) => (!kind || h.kind === kind) && (h.statementId === target || h.elementId === target || h.key === target || h.key.endsWith(`/${target}`));
-    return hits.find(match);
+    const hits = (this.last?.hits ?? []).filter((h) => !kind || h.kind === kind);
+    const exact = (h: Hit) => h.statementId === target || h.elementId === target || h.key === target || h.key.endsWith(`/${target}`);
+    return hits.find(exact) ?? hits.find((h) => h.key.includes(`/${target}/`));
   }
 
   /** Click a drawn component (a Button by its statement id, a tab by its element id...). */

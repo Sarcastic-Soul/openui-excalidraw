@@ -55,9 +55,10 @@ function fieldBox(d: Draw, name: string, x: number, y: number, width: number, he
   });
 }
 
-function textField(d: Draw, p: Record<string, any>, box: { x: number; y: number; width: number }, multiline: boolean) {
+/** A drawn text box bound to a form field or `$binding`. Exported for custom libraries. */
+export function textField(d: Draw, p: Record<string, any>, box: { x: number; y: number; width: number }, multiline: boolean, componentType?: string) {
   const name = String(p.name ?? "");
-  const field = d.field<string>(name, p.value);
+  const field = d.field<string>(name, p.value, componentType);
   const value = field.value == null ? "" : String(field.value);
   d.registerField(name, p.rules, () => field.value);
   const height = multiline ? Math.max(2, Number(p.rows) || 3) * 22 + 18 : FIELD_HEIGHT;

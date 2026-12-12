@@ -536,8 +536,11 @@ export class Draw {
     ];
   }
 
-  /** A form field or `$binding` (react-lang's useStateField). */
-  field<T = unknown>(name: unknown, value: unknown): StateField<T> {
+  /**
+   * A form field or `$binding` (react-lang's useStateField). `componentType` is stored with a
+   * form field's value; the standard components leave it out, as react-ui does.
+   */
+  field<T = unknown>(name: unknown, value: unknown, componentType?: string): StateField<T> {
     const view = this.view;
     return resolveStateField<T>(
       String(name ?? ""),
@@ -545,7 +548,7 @@ export class Draw {
       view.store,
       view.evaluationContext,
       (fieldName) => view.getFieldValue(this.formName, fieldName),
-      (fieldName, next) => view.setFieldValue(this.formName, undefined, fieldName, next),
+      (fieldName, next) => view.setFieldValue(this.formName, componentType, fieldName, next),
     );
   }
 
