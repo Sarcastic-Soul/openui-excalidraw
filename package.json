@@ -34,6 +34,7 @@
     "build": "tsc -p tsconfig.lib.json && vite build",
     "build:lib": "tsc -p tsconfig.lib.json",
     "build:demo": "vite build",
+    "prepare": "tsc -p tsconfig.lib.json",
     "preview": "vite preview --port 5303",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",

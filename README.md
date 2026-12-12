@@ -1,0 +1,260 @@
+# OpenUI for Excalidraw
+
+Stream an OpenUI Lang answer onto an Excalidraw canvas as real Excalidraw shapes, and keep it working: the drawn buttons, toggles, selects and sliders still run.
+
+![A support desk drawn on Excalidraw after picking a region, turning on a switch, dragging the slider and opening the chart tab](docs/screenshots/support-desk-after.png)
+
+There are no screenshots or embedded web pages on the canvas. Every card, button, table cell and chart bar is a native Excalidraw rectangle, ellipse, line, text or frame. You can move it, restyle it, export it as a `.excalidraw` file, or draw arrows to it.
+
+## What works
+
+- **Streaming.** Each chunk updates the canvas in place. Element ids come from the statement and component that drew them, so a growing answer changes elements instead of replacing them. In the e2e test, more than 80% of the elements drawn mid-stream keep their id until the end; the unit test sees more than 95%.
+- **Live UI.** Everything goes through `createRendererRuntime` from `@openuidev/lang-core/runtime`:
+  - clicking a drawn button runs its action (`view.triggerAction`);
+  - checkboxes, switches, radios, chips and option cards flip;
+  - selects open a drawn menu;
+  - sliders follow a click or a drag;
+  - clicking a text field opens an input over it, and each keystroke updates state (`getFieldValue` and `setFieldValue`);
+  - queries and mutations run through `toolProvider`.
+
+  Anything that depends on `$state` redraws.
+- **Forms.** Validation rules run on submit. Errors are drawn under the fields. Form values reach `onAction` as `formState`.
+- **Your edits stay.**
+  - Switch the demo to edit mode and the canvas is plain Excalidraw again.
+  - Moving the frame moves the whole UI. Resizing the frame reflows the UI to the new width.
+  - Parts you move, restyle or delete stay that way across redraws.
+  - Editing a drawn field with Excalidraw's own text editor writes the field's state.
+  - Your own drawings next to the UI are never touched.
+- **Export.** Save the canvas as a `.excalidraw` file, or turn OpenUI Lang into elements or a file with no canvas at all (`openuiToExcalidrawElements`, `openuiToExcalidrawFile`).
+- **All 82 components** of the standard `openuiLibrary` (`@openuidev/react-ui` 0.20.3) are drawn. The prop schemas and the system prompt are byte-for-byte the same as react-ui's, so a model prompted for react-ui can draw here.
+
+| While streaming (a real Gateway answer) | After the stage filter is used |
+| --- | --- |
+| ![](docs/screenshots/live-streaming.png) | ![](docs/screenshots/live-crm-filtered.png) |
+
+| Form validation | Filled form | Gallery: charts |
+| --- | --- | --- |
+| ![](docs/screenshots/form-validation.png) | ![](docs/screenshots/form-filled.png) | ![](docs/screenshots/gallery-charts.png) |
+
+All the screenshots are in [docs/screenshots](docs/screenshots). The Playwright tests take them, either while a program streams or after clicking on the drawn UI.
+
+## Install
+
+Needs Node 20 or newer, and `@excalidraw/excalidraw` 0.18 with React 18 or 19 in your app.
+
+```bash
+npm install github:Sarcastic-Soul/openui-excalidraw @openuidev/lang-core zod
+```
+
+The package is not on npm. Installing from GitHub builds `dist/` through the `prepare` script.
+
+## Usage
+
+```tsx
+import { Excalidraw } from "@excalidraw/excalidraw";
+import "@excalidraw/excalidraw/index.css";
+import { renderOpenUIToExcalidraw, openuiExcalidrawLibrary } from "openui-excalidraw";
+
+function Canvas({ stream }: { stream: AsyncIterable<string> }) {
+  return (
+    <Excalidraw
+      excalidrawAPI={async (api) => {
+        const ui = renderOpenUIToExcalidraw(api, {
+          library: openuiExcalidrawLibrary, // the default
+          toolProvider: { listTickets: async (args) => fetchTickets(args) },
+          onAction: (event) => sendToAssistant(event), // @ToAssistant, form submits
+        });
+        let text = "";
+        for await (const chunk of stream) ui.update((text += chunk), true);
+        ui.update(text, false);
+      }}
+    />
+  );
+}
+```
+
+To get the system prompt for your model, use the same library:
+
+```ts
+import { openuiExcalidrawLibrary, standardPromptOptions } from "openui-excalidraw";
+const systemPrompt = openuiExcalidrawLibrary.prompt(standardPromptOptions);
+```
+
+### API
+
+| Export | What it does |
+| --- | --- |
+| `renderOpenUIToExcalidraw(api, options)` | Binds a renderer to a live canvas. Returns `update(text, isStreaming)`, `setInteractive(on)`, `toExcalidrawFile(onlyOpenUI?)`, `getElements()`, `scene` and `dispose({ removeElements })`. |
+| `OpenUIScene` | The headless renderer: runtime plus layout pass, giving draft elements and hit regions. `click(id)` and `type(id, text)` drive it in tests. |
+| `openuiToExcalidrawElements(text, options)` / `openuiToExcalidrawFile(text, options)` | One-shot conversion, no canvas needed. Works in Node. |
+| `openuiExcalidrawLibrary`, `standardDrawers`, `standardPromptOptions` | The standard library with Excalidraw drawers. |
+| `Draw`, `drawer`, `itemsOf` | Write drawers for your own components; see `test/fixture-library.ts` for a small example. |
+
+Options for `renderOpenUIToExcalidraw`:
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `library` | `openuiExcalidrawLibrary` | The component library to draw with. |
+| `width` | 760 | Width of the drawn UI on the canvas. |
+| `origin` | `{ x: 0, y: 0 }` | Where the UI's top-left corner goes. |
+| `frameName` | `"OpenUI"` | Title of the frame around the UI. |
+| `theme` | | Colors, font sizes and gaps. |
+| `toolProvider` | | Tools for `Query` and `Mutation`. |
+| `initialState` | | Starting values for `$state`. |
+| `onAction`, `onStateUpdate`, `onError`, `onParseResult` | | Runtime callbacks. |
+| `interactive` | `true` | Clicks run the drawn UI. When false, the canvas behaves like plain Excalidraw. |
+| `follow` | `true` | Keeps the drawing in view while it streams. |
+| `loadImages` | `true` | Fetches image `src`s into Excalidraw files. Images that are not loaded yet are drawn as sketch placeholders. |
+| `container` | | The element that contains `<Excalidraw>`. It is used for clicks and text boxes. |
+
+## How it works
+
+1. **Runtime.** `OpenUIScene` drives `createRendererRuntime` the same way upstream's headless driver does: `render`, then `mount`/`commit`, then `render`. A store change calls `subscribe`, which schedules a redraw.
+2. **Layout pass.**
+   - Each component has a drawer. It takes a box `{x, y, width}` and returns the size it used: width in, height out.
+   - Stacks, rows with wrap, justify and align, cards, tabs and tables are laid out this way.
+   - Text is measured with canvas `measureText` in the real Excalidraw fonts:
+     - Excalifont for the hand-drawn look;
+     - Nunito for dense data;
+     - Comic Shanns for code.
+3. **Stable ids.** An element id is `<renderer>:<node path>|<part>`. The node path uses the statement name or `componentId`. On every pass, an element whose content did not change is reused as is. A changed one keeps its id and z-index and gets a new `version`. Excalidraw then updates it in place.
+4. **Clicks.** A capture-phase `pointerdown` listener on the canvas container checks whether the selection tool is active and the pointer is on a drawn control. If so, it handles the click and Excalidraw never sees it. Otherwise Excalidraw gets the event as usual.
+5. **Icons.** The model's icon names (lucide style, such as `trash-2` or `circle-dollar-sign`) are mapped to Heroicons (MIT). The SVG paths are flattened into Excalidraw lines.
+
+## Supported components: 82 of 82
+
+Every component in react-ui's `openuiLibrary` has a drawer. The unit test `test/renderer.test.ts` checks:
+
+- the component list;
+- the JSON schema;
+- the system prompt against react-ui's own.
+
+It also draws every prompt example.
+
+| Group | Count | Components |
+| --- | --- | --- |
+| Layout | 10 | Stack, Tabs, TabItem, Accordion, AccordionItem, Steps, StepsItem, Carousel, Separator, Modal |
+| Content | 11 | Card, CardHeader, TextContent, MarkDownRenderer, Callout, TextCallout, Image, ImageBlock, ImageGallery, CodeBlock, InlineHeader |
+| Tables | 3 | Table, Col, EditableTable |
+| Charts (2D) | 6 | BarChart, LineChart, AreaChart, RadarChart, HorizontalBarChart, Series |
+| Charts (1D) | 4 | PieChart, RadialChart, SingleStackedBarChart, Slice |
+| Charts (Scatter) | 3 | ScatterChart, ScatterSeries, Point |
+| Forms | 19 | Form, FormControl, Label, Input, TextArea, Select, SelectItem, DatePicker, Slider, CheckBoxGroup, CheckBoxItem, RadioGroup, RadioItem, SwitchGroup, SwitchItem, Chips, ChipItem, OptionCards, OptionCard |
+| Buttons | 3 | Button, Buttons, IconButton |
+| Data Display | 6 | TagBlock, Tag, Icon, EntityList, ListBlock, ListItem |
+| Cards | 17 | SnippetCardBlock, SnippetCardItem, OverviewCardBlock, OverviewCardItem, ContextCardBlock, ContextCardItem, CompositeCardBlock, CompositeCardItem, VisualCardBlock, VisualCardItem, Text, BoldText, IconText, ImageText, ImageTextLarge, MetricIndicatorInline, MetricIndicatorWithStrikethrough |
+
+How some components are drawn:
+
+- Markdown supports headings, lists, task lists, quotes, code fences, tables and rules.
+- Charts use hachure fills with axes, legends and value labels.
+- Modals and select menus are drawn as overlays on top of the UI.
+
+## Conformance
+
+The OpenUI 1.0 conformance cases (`spec/fixtures/1.0` from the OpenUI repo, MIT) are copied into `test/fixtures/1.0`. They run through two runners:
+
+- `test/conformance.test.ts`: level 1, the program cases;
+- `test/conformance.interactions.test.ts`: level 2, `interactions.json`.
+
+| Check | Result |
+| --- | --- |
+| Level 1, program cases (grammar, streaming, entry, evaluation, editing, errors, state, validation) | 59 / 59 pass |
+| Level 1 again, drawn: every program case streamed chunk by chunk into the Excalidraw renderer, with the tree it draws compared to the expected `root` | 58 / 58 pass |
+| Level 2, interactions: clicks and typing on the drawn Button and Input, comparing host events, state and tool calls | 12 / 12 pass |
+
+The level 1 runner is upstream's own runner, pointed at the published `@openuidev/lang-core` 1.3.0 that this package uses. The language is not reimplemented here. The drawn and interaction runs are this renderer's part. They use the fixture's twelve-component test library with Excalidraw drawers (`test/fixture-library.ts`).
+
+## Tests
+
+```bash
+npm run typecheck   # tsc
+npm test            # vitest: 144 tests (unit, demo programs, conformance)
+npm run test:e2e    # Playwright: 8 browser tests, screenshots into docs/screenshots
+npm run build       # library to dist/ and demo to dist-demo/
+```
+
+The Playwright tests start the dev server themselves. By default they use `/usr/bin/google-chrome` with `--no-sandbox`; set `CHROME_PATH` to use another browser. They check:
+
+- elements appear while streaming, and ids stay stable;
+- the counter's buttons work;
+- on the support desk:
+  - select, switch and slider each rerun the query;
+  - a button runs a mutation;
+- the signup form:
+  - shows validation errors;
+  - accepts typing into drawn inputs;
+  - works with radio, chips, checkboxes and a date;
+  - opens a modal;
+- edit mode keeps moved parts;
+- `.excalidraw` export works;
+- the recorded live answer's filter works;
+- the gallery's editable table and option cards work.
+
+## Demo
+
+```bash
+npm install
+npm run dev          # http://localhost:5303
+```
+
+**Replay mode** needs no key and makes no model call. It streams a saved program in random-sized chunks, the way a model would. The programs are:
+
+| Program | What it shows |
+| --- | --- |
+| `support-desk` | `Query` with a tool, `@Filter`, `@Count`, `@Avg`, Select, Slider, SwitchGroup, Tabs, Table, BarChart, a `Mutation` and a Callout |
+| `signup-form` | Every form field, validation rules and a Modal |
+| `trip-planner` | Markdown, Steps, Accordion, ListBlock, a donut PieChart and `@OpenUrl` |
+| `counter` | `$state` with `@Set` and `@Reset` in six lines |
+| `gallery` | Line, radar, area, scatter, horizontal bar and radial charts; EntityList, EditableTable, CodeBlock and OptionCards |
+| `live-crm` | A real answer from the Gateway, recorded during development |
+
+Use the panel to pick a program and a speed. URL parameters also work, for recording: `/?program=support-desk&autoplay=1&speed=1`.
+
+**Live mode** sends your prompt to the OpenUI Gateway through a small route in the Vite dev server (`demo/server/gateway.ts`):
+
+- The model is `google/gemini-4-hydrogen-free`.
+- The system prompt comes from this package's library.
+- The key stays in the Node process. It is never sent to the browser or logged.
+- Every live answer is saved to `demo/recorded/` so it can be replayed later. Restart the dev server to see new recordings in the picker.
+
+```bash
+THESYS_API_KEY=... npm run dev
+# or point the server at an env file that holds THESYS_API_KEY=...
+OPENUI_ENV_FILE=../app/.env npm run dev
+```
+
+In use mode, clicks run the drawn UI. Untick it to get plain Excalidraw: select, move and restyle the drawn parts, then tick it again and keep clicking. **Export .excalidraw** downloads the canvas.
+
+## Demo scenario (for a 60 to 90 second video)
+
+Replay mode only, so there is no model call. Window size 1440 x 900.
+
+1. Open `http://localhost:5303/?program=support-desk&autoplay=1&speed=1`. The support desk streams in piece by piece: header, filters, KPI cards, table. (about 15 s)
+2. Click the **All regions** dropdown on the canvas, then **APAC**. The table and the KPI numbers redraw. (5 s)
+3. Click the **Show closed** switch, then the right end of the **Older than** slider. The query reruns with the new filters. (5 s)
+4. Click the **By status** tab. A hand-drawn bar chart appears. (3 s)
+5. Click **Close tickets older than 5 days**. The mutation runs and a "Closed" callout appears. (4 s)
+6. Untick **Use mode**. Drag the "Support desk" title somewhere else, change its color in Excalidraw's style panel, and draw an arrow from a KPI card to a note. Tick **Use mode** again and pick another region: the UI redraws and your edits stay. (15 s)
+7. Pick **Signup form**, press **Stream it**, click **Create account**: the validation errors appear. Click the Name field and type a name. (12 s)
+8. Pick **CRM (a recorded live answer)**, press **Stream it**, then use the stage filter. This is what the model returned for "A small CRM view: three KPI cards, a deals table and a stage filter". (10 s)
+9. Press **Export .excalidraw** and open the file at excalidraw.com: the same drawing, as plain shapes. (5 s)
+
+With Playwright, `e2e/demo.spec.ts` already performs steps 1 to 5 and 7 with the same clicks. Its helpers `play` and `clickDrawn` find drawn elements by text and click them on the canvas.
+
+## Manual steps that need you
+
+- **Live mode key.** Live mode needs `THESYS_API_KEY`, either in the environment or in the file named by `OPENUI_ENV_FILE`. Replay mode and all the tests work without it. `npm run test:live` makes one real model call and is skipped otherwise.
+- **Publishing to npm** is not done. `npm publish` would need your npm account; the package builds with `npm run build:lib`.
+- **Hosting the demo** is not done. `npm run build:demo` writes a static site to `dist-demo/`, with the Excalidraw fonts copied in. A static host serves replay mode. Live mode needs the dev server, or the same route on your own server.
+
+## Notes and limits
+
+- Images are fetched from their `src` into Excalidraw files. Until one loads, or if it fails, a sketch placeholder with the alt text is drawn. The demo programs use no images.
+- Text in drawn fields is measured with the Excalidraw fonts once they load. The first frame before fonts load may be a few pixels off; it redraws when they arrive.
+- `@excalidraw/excalidraw` 0.18 lists React 18 as a peer of some of its own dependencies. npm prints peer warnings with React 19, but it works.
+- Frame resizing (reflow to the new width) is built in but has no automated test yet.
+
+## License
+
+MIT. The conformance fixtures and the runner code ported from the OpenUI repository are MIT, from [thesysdev/openui](https://github.com/thesysdev/openui). The icons are from Heroicons (MIT).
