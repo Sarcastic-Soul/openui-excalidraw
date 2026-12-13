@@ -1,6 +1,6 @@
 # OpenUI for Excalidraw
 
-Demo video: coming soon
+Demo video (1 min): https://youtu.be/1rnlnmm4EyQ
 
 Stream an OpenUI Lang answer onto an Excalidraw canvas as real Excalidraw shapes, and keep it working: the drawn buttons, toggles, selects and sliders still run.
 
